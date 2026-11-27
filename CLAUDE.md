@@ -114,6 +114,10 @@
 > 🔴 **11/10（別流）：AIK assign の正式なリポジトリは本体 `AIK-order/AIK-assign`**（複製 `AIK-assign-test` は更新しない）。GitHub Team は6席満杯 → イノベーチャーの外せるアカウントを照会中。
 > 🟠 **11/12（別流）：外せるのは `inv-hareesh` のみ（`inv-sabari` は引き継ぎ後）。NSK は3名 → 8席（月 +$8）で招待する（A 案）。**
 > 　 **招待は次の請求更新に合わせる**（NSK に待てるか確認中）。返事が来たときの手順と文面は `logs/vendor/2026-11-12.md`。
+> 🔴 **11/25（別流）：亀井さんに一時付与中＝AIK-assign＋8本の Admin・組織の App Manager ロール。戻すタイミングは `logs/vendor/2026-11-25.md` の表。**
+> 　 ISS031（共通部品・Helm の認証）は GitHub App 方式（A）。NSK が App を作ったら柴山が **Only select repositories** でインストール。
+> 🔴 **11/20（別流）：ISS026〜030 を回答・返送。AIK-order に `AIK-assign-*` 7本を作成。亀井さんに AIK-assign の Admin を一時付与中 → NSK の完了連絡で Write に戻す。**
+> 　 亀井さんはチーム「株式会社AIK」に入れたまま（他製品も乗り換える可能性・柴山判断）。2段階認証が無効。`logs/vendor/2026-11-20.md`。
 
 > 🔴 **10/9：引き渡し（18列 → べんり君 → ShiftMax）は「要る」に決着**（美土路さんの回答・`requirements.md` v1.6 §8-1）。
 > 　 **ShiftMax は給与の道具**（勤怠管理・給与台帳・給与明細）＝🔴 **第2弾で解約はできない。給与を置き換えるまで残る**（経営マター・現場に出さない）。
