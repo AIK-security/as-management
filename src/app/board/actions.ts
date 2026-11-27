@@ -973,9 +973,14 @@ export async function updateShift(input: {
 // 🔴 範囲は「1日 × 1管轄」。日勤・夜勤はまとめて写す。
 //   中止の枠（cancelled_at・区分 dayCancel/nightCancel）は写さない ── 中止は繰り返さない。
 //
-// 🔴 二重に作らない。〈現場 × 区分〉ごとに「写す先に既にある数」を差し引く。
+// 🔴 二重に作らない。〈現場 × 区分 × 開始時刻〉ごとに「写す先に既にある数」を差し引く。
 //   addShift は〈現場 × 区分 × 日〉に1件でもあれば作らないが、ここでは
 //   同じ現場に同じ区分の枠が複数ある日（7月で実在する）をそのまま写したいので数で見る。
+//   🔴 開始時刻を鍵に入れる（2026-11-27）。〈現場 × 区分〉の数だけで見ていたときは、
+//   写す先に遅い枠だけがあると、早い枠が「もうある」とみなされて写らず、遅い枠が二重になった
+//   （早出の枠ができて起きやすくなった）。
+//   終了時刻は鍵に入れない ── 写したあと終わりだけ延ばした枠を、写し直しで二重にしないため。
+//   写す先の中止の枠も「ある」と数える ── 中止にした枠を写し直しで復活させないため。
 //
 // 🔴 配置も写せる（柴山・2026-10-05）。ただし次の人は**置かずに理由を返す**：
 //   ・休み … 終日の休み、または写す枠と同じ区分の休み
@@ -1063,25 +1068,31 @@ export async function copyDay(input: {
     return { ok: false, message: "複写元の日に枠がありません（中止の枠は写しません）。" };
   }
 
-  // ── 写す先に既にある枠の数（〈現場 × 区分〉ごと） ──
+  // ── 写す先に既にある枠の数（〈現場 × 区分 × 開始時刻〉ごと） ──
   const { data: dstData, error: dstErr } = await supabase
     .from("shifts")
-    .select("site_id, work_kind")
+    .select("site_id, work_kind, start_h, start_m")
     .eq("work_date", toDate)
     .eq("jurisdiction_id", jurisdictionId);
   if (dstErr) return { ok: false, message: toMessage(dstErr) };
 
-  const keyOf = (siteId: string, kind: string) => `${siteId}|${kind}`;
+  const keyOf = (siteId: string, kind: string, startH: number, startM: number) =>
+    `${siteId}|${kind}|${startH}:${startM}`;
   const remaining = new Map<string, number>();
-  for (const r of dstData ?? []) {
-    const k = keyOf(r.site_id as string, r.work_kind as string);
+  for (const r of (dstData ?? []) as {
+    site_id: string;
+    work_kind: string;
+    start_h: number;
+    start_m: number;
+  }[]) {
+    const k = keyOf(r.site_id, r.work_kind, r.start_h, r.start_m);
     remaining.set(k, (remaining.get(k) ?? 0) + 1);
   }
 
   // 🔴 id はこちらで振る。insert の戻り順に頼らずに「元の枠 → 新しい枠」を対応づけるため
   const plan: { src: SrcShift; newId: string }[] = [];
   for (const s of source) {
-    const k = keyOf(s.site_id, s.work_kind);
+    const k = keyOf(s.site_id, s.work_kind, s.start_h, s.start_m);
     const left = remaining.get(k) ?? 0;
     if (left > 0) {
       remaining.set(k, left - 1);
