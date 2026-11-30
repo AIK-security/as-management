@@ -20,6 +20,7 @@ import { refresh } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import {
   addDays,
+  BOARD_OFF_BOX_KINDS,
   compareBoardOrder,
   DUTY_OFF_KINDS,
   formatSpanPlace,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/board-format";
 import { findOverlaps, type Span } from "@/lib/overlap";
 import { createClient } from "@/lib/supabase/server";
+import { setOff } from "@/app/offs/actions";
 import type { JobCounts, JobType, OffKind, OffWorkKind, WorkKind } from "@/lib/types";
 
 /**
@@ -553,6 +555,79 @@ export async function removeDuty(input: { assignmentId: string }): Promise<Actio
     .eq("id", input.assignmentId)
     .eq("kind", "off")
     .in("off_kind", DUTY_OFF_KINDS);
+  if (error) return { ok: false, message: toMessage(error) };
+
+  refresh();
+  return { ok: true };
+}
+
+// ─────────────────────────────────────────────────────────
+// 休みの箱（有給・内勤・会欠）へ入れる／外す（2026-11-30・赤尾さんの要望④）
+//
+// 🔴 保存は休みの画面と同じ setOff を通す（書き込む道を1本に保つ）。入れたら終日。
+//   箱を移した（有給 → 会欠）ときも setOff の置き換えで1行になる。
+// 🔴 setOff は配置がある日でも止めない（休みの画面の方針）が、ここでは止める。
+//   プールには反対側の区分に入っている人（「夜勤済」「日勤済」）も並ぶ。
+//   終日休みにすると両方の盤面から消え、残った配置と食い違う。
+//   現場に居る人は、いったんプールに戻してから入れてもらう（2手・11/30 柴山）
+// ─────────────────────────────────────────────────────────
+export async function placeOffFromBoard(input: {
+  guardId: string;
+  workDate: string;
+  offKind: OffKind;
+}): Promise<ActionResult> {
+  const supabase = await editorClient();
+
+  if (!BOARD_OFF_BOX_KINDS.includes(input.offKind)) {
+    return { ok: false, message: "ここで入れられるのは有給・内勤・会欠だけです。ほかの休みは休みの画面で入れてください。" };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.workDate)) {
+    return { ok: false, message: "日付を選んでください。" };
+  }
+
+  const { data: same, error: sErr } = await supabase
+    .from("assignments")
+    .select("kind, off_kind, off_work_kind, shift:shifts ( work_kind, site:sites ( short_name ) )")
+    .eq("guard_id", input.guardId)
+    .eq("work_date", input.workDate)
+    .eq("status", "planned");
+  if (sErr) return { ok: false, message: toMessage(sErr) };
+
+  type SameDay = {
+    kind: string;
+    off_kind: OffKind | null;
+    off_work_kind: OffWorkKind | null;
+    shift: { work_kind: WorkKind; site: { short_name: string } | null } | null;
+  };
+  for (const a of (same ?? []) as unknown as SameDay[]) {
+    if (a.kind === "site") {
+      const where = `${a.shift?.site?.short_name ?? "別の現場"}・${a.shift ? WORK_KIND_LABEL[a.shift.work_kind] : ""}`;
+      return { ok: false, message: `その日は現場（${where}）に配置されています。先に外してから休みを入れてください。` };
+    }
+    if (a.kind === "lent_out") return { ok: false, message: "その日は応援に出ています。" };
+    if (a.kind === "off" && a.off_kind === input.offKind && !a.off_work_kind) return { ok: true }; // もう入っている
+  }
+
+  // 研修・健康診断・管制が入っている日は setOff が止める（週表で外してもらう）
+  return setOff({
+    guardId: input.guardId,
+    workDate: input.workDate,
+    offKind: input.offKind,
+    offWorkKind: null,
+  });
+}
+
+export async function removeOffFromBoard(input: { assignmentId: string }): Promise<ActionResult> {
+  const supabase = await editorClient();
+
+  // 🔴 消すのは箱に出している休み（有給・内勤・会欠の終日）だけ。ほかの休みや配置を消さない
+  const { error } = await supabase
+    .from("assignments")
+    .delete()
+    .eq("id", input.assignmentId)
+    .eq("kind", "off")
+    .in("off_kind", BOARD_OFF_BOX_KINDS)
+    .is("off_work_kind", null);
   if (error) return { ok: false, message: toMessage(error) };
 
   refresh();

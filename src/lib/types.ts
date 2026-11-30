@@ -233,6 +233,13 @@ export type GuardView = {
   trainLabels?: string[];
 };
 
+/** 配置ボードの休みの箱（有給・内勤・会欠の終日・2026-11-30） */
+export type OffBox = {
+  offKind: OffKind;
+  label: string;
+  entries: { assignmentId: string; view: GuardView }[];
+};
+
 /** 配置ボードの1行（現場 × 枠） */
 export type ShiftRow = {
   shift: Shift;

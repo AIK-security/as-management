@@ -14,6 +14,7 @@ import { fetchAll } from "@/lib/fetch-all";
 import { foldQuals, lacksJobQual } from "@/lib/qual-labels";
 // 🔴 内部でも使う。再エクスポートしただけでは同一モジュール内から参照できない
 import {
+  BOARD_OFF_BOX_KINDS,
   GROUP_WORK_KINDS,
   OFF_KIND_LABEL,
   WORK_KIND_LABEL,
@@ -37,6 +38,7 @@ import type {
   GuardView,
   Jurisdiction,
   NgEntry,
+  OffBox,
   PlateView,
   Qualification,
   Shift,
@@ -90,8 +92,13 @@ export type BoardData = {
   groups: BoardGroup[];
   /** 未配置の隊員（プール） */
   pool: GuardView[];
-  /** 非現場ステータス（有給・研修 など） */
+  /** 非現場ステータス（有給・研修 など）。🔴 下の箱に入っている人は含めない（2か所に出さない） */
   offGroups: { label: string; guards: Guard[] }[];
+  /**
+   * 休みの箱（有給・内勤・会欠の終日）。人が居なくても3つとも返す（2026-11-30）。
+   * 箱からプールへ戻せるよう、配置の id と名札の形（GuardView）まで持たせる
+   */
+  offBoxes: OffBox[];
   /** 協力会社への貸出 */
   lentGroups: { companyName: string; siteName: string; guards: Guard[] }[];
   /**
@@ -629,13 +636,44 @@ export async function getBoardData(params: BoardParams = {}): Promise<BoardData>
     }
   }
 
+  /** プールの名札の形。🔴 休みの箱の人も同じ形で持つ ── 箱からプールへ戻した瞬間に見た目が変わらないように */
+  const toPoolView = (g: Guard): GuardView => {
+    // 🔴 プールでは列車見張を「列N」に畳む（qual-labels.ts）
+    const q = foldQuals(qualIdsByGuard.get(g.id) ?? [], qualById, { kind: "pool" });
+    return {
+      guard: g,
+      qualLabels: q.labels,
+      trainLabels: q.train,
+      isPartner: companyById.get(g.company_id)?.kind === "partner",
+      doneLabel: doneOther.get(g.id),
+    };
+  };
+
+  // ── 休みの箱（有給・内勤・会欠の終日・2026-11-30） ──
+  // 🔴 箱に入るのは**終日**だけ。一部勤務可（「有給（夜A）」）は休みの画面で入れたものなので、下の一覧に出す
+  const offBoxes: OffBox[] = BOARD_OFF_BOX_KINDS.map((k) => ({
+    offKind: k,
+    label: OFF_KIND_LABEL[k],
+    entries: [],
+  }));
+  const inBox = new Set<string>();
+  for (const a of offAssignments) {
+    const guard = guardById.get(a.guard_id);
+    if (!guard || !a.off_kind || a.off_work_kind) continue;
+    const box = offBoxes.find((b) => b.offKind === a.off_kind);
+    if (!box) continue;
+    box.entries.push({ assignmentId: a.id, view: toPoolView(guard) });
+    inBox.add(a.id);
+  }
+  for (const b of offBoxes) b.entries.sort((x, y) => compareByKana(x.view.guard, y.view.guard));
+
   // 🔴 ラベルは「有給」ではなく「有給（夜A）」まで出す（2026-09-16）。
   //   一部勤務可を入れた以上、**終日休みなのか一部なのか**が分からないと、
   //   プールに居ないことの理由が読めない。
   const offMap = new Map<string, Guard[]>();
   for (const a of offAssignments) {
     const guard = guardById.get(a.guard_id);
-    if (!guard || !a.off_kind) continue;
+    if (!guard || !a.off_kind || inBox.has(a.id)) continue;
     const base = OFF_KIND_LABEL[a.off_kind];
     const label = a.off_work_kind ? `${base}（${WORK_KIND_LABEL[a.off_work_kind]}）` : base;
     const list = offMap.get(label) ?? [];
@@ -656,19 +694,7 @@ export async function getBoardData(params: BoardParams = {}): Promise<BoardData>
     lentMap.set(key, entry);
   }
 
-  const pool: GuardView[] = guards
-    .filter((g) => !busy.has(g.id))
-    .map((g) => {
-      // 🔴 プールでは列車見張を「列N」に畳む（qual-labels.ts）
-      const q = foldQuals(qualIdsByGuard.get(g.id) ?? [], qualById, { kind: "pool" });
-      return {
-        guard: g,
-        qualLabels: q.labels,
-        trainLabels: q.train,
-        isPartner: companyById.get(g.company_id)?.kind === "partner",
-        doneLabel: doneOther.get(g.id),
-      };
-    });
+  const pool: GuardView[] = guards.filter((g) => !busy.has(g.id)).map(toPoolView);
 
   // ── 「現場を追加」の候補（取得は上の Promise.all 済み）──────
   const siteRows = sitePickRes.data;
@@ -692,6 +718,7 @@ export async function getBoardData(params: BoardParams = {}): Promise<BoardData>
     groups: groupByCustomer(rows),
     pool,
     offGroups: [...offMap.entries()].map(([label, guards]) => ({ label, guards })),
+    offBoxes,
     lentGroups: [...lentMap.values()],
     warnings,
     counts: {
@@ -842,6 +869,7 @@ function emptyBoard(workDate: string, group: BoardShiftGroup): BoardData {
     groups: [],
     pool: [],
     offGroups: [],
+    offBoxes: BOARD_OFF_BOX_KINDS.map((k) => ({ offKind: k, label: OFF_KIND_LABEL[k], entries: [] })),
     lentGroups: [],
     sitePicks: [],
     customerPicks: [],

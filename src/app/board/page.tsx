@@ -305,6 +305,8 @@ export default async function BoardPage({
               }
             : null,
         }}
+        workDate={board.date}
+        offBoxes={board.offBoxes}
         offGroups={
           // 🔴 件数だけでなく**氏名**を渡す（2026-09-16・管制の要望）。
           //   休みの隊員はプールから消えるため、「居ない理由」を確かめる場所がここしかない。

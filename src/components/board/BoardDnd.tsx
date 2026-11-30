@@ -27,9 +27,11 @@ import {
   KeyboardSensor,
   PointerSensor,
   pointerWithin,
+  useDraggable,
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
@@ -50,9 +52,19 @@ import {
   setShiftCancelled,
   setShiftStatus,
   unplaceAssignment,
+  placeOffFromBoard,
+  removeOffFromBoard,
   type ActionResult,
 } from "@/app/board/actions";
-import type { AssignmentRole, GuardView, JobType, PlateView, ShiftRow } from "@/lib/types";
+import type {
+  AssignmentRole,
+  GuardView,
+  JobType,
+  OffBox,
+  OffKind,
+  PlateView,
+  ShiftRow,
+} from "@/lib/types";
 import { compareByKana, groupConsecutive, kanaRow } from "@/lib/board-format";
 import { callAction } from "@/lib/action-call";
 
@@ -60,7 +72,7 @@ import { callAction } from "@/lib/action-call";
 // 楽観更新
 // ─────────────────────────────────────────────────────────
 
-type BoardState = { rows: ShiftRow[]; pool: GuardView[] };
+type BoardState = { rows: ShiftRow[]; pool: GuardView[]; offBoxes: OffBox[] };
 
 type Move =
   /** プール → 枠 */
@@ -79,7 +91,13 @@ type Move =
   /** 枠の中止／取り消し（2026-09-07） */
   | { type: "cancel"; shiftId: string; cancelled: boolean }
   /** 枠そのものを消す（2026-09-07） */
-  | { type: "deleteShift"; shiftId: string };
+  | { type: "deleteShift"; shiftId: string }
+  /** プール → 休みの箱（2026-11-30） */
+  | { type: "off"; guardId: string; offKind: OffKind }
+  /** 休みの箱 → 別の休みの箱 */
+  | { type: "offMove"; assignmentId: string; offKind: OffKind }
+  /** 休みの箱 → プール */
+  | { type: "unoff"; assignmentId: string };
 
 /**
  * 🔴 プールの並びはサーバと同じ規則で戻す（フリガナ順・board.ts の compareByKana）。
@@ -91,7 +109,64 @@ function sortPool(pool: GuardView[]): GuardView[] {
   return [...pool].sort((a, b) => compareByKana(a.guard, b.guard));
 }
 
+/**
+ * 🔴 下の reduceBoard は rows と pool しか返さない（休みの箱ができる前に書いたもの）。
+ *   休みの箱を落とさないよう、ここで包んで offBoxes を引き継ぐ
+ */
 function reduce(state: BoardState, move: Move): BoardState {
+  switch (move.type) {
+    case "off": {
+      const view = state.pool.find((v) => v.guard.id === move.guardId);
+      if (!view) return state;
+      return {
+        ...state,
+        pool: state.pool.filter((v) => v.guard.id !== move.guardId),
+        offBoxes: state.offBoxes.map((b) =>
+          b.offKind === move.offKind
+            ? { ...b, entries: [...b.entries, { assignmentId: `optimistic:off:${move.guardId}`, view }] }
+            : b,
+        ),
+      };
+    }
+    case "offMove": {
+      const entry = state.offBoxes
+        .flatMap((b) => b.entries)
+        .find((e) => e.assignmentId === move.assignmentId);
+      if (!entry) return state;
+      return {
+        ...state,
+        offBoxes: state.offBoxes.map((b) => ({
+          ...b,
+          entries:
+            b.offKind === move.offKind
+              ? [...b.entries.filter((e) => e !== entry), entry]
+              : b.entries.filter((e) => e !== entry),
+        })),
+      };
+    }
+    case "unoff": {
+      const entry = state.offBoxes
+        .flatMap((b) => b.entries)
+        .find((e) => e.assignmentId === move.assignmentId);
+      if (!entry) return state;
+      return {
+        ...state,
+        pool: sortPool([...state.pool, entry.view]),
+        offBoxes: state.offBoxes.map((b) => ({
+          ...b,
+          entries: b.entries.filter((e) => e.assignmentId !== move.assignmentId),
+        })),
+      };
+    }
+    default:
+      return { ...reduceBoard(state, move), offBoxes: state.offBoxes };
+  }
+}
+
+function reduceBoard(
+  state: BoardState,
+  move: Exclude<Move, { type: "off" | "offMove" | "unoff" }>,
+): { rows: ShiftRow[]; pool: GuardView[] } {
   switch (move.type) {
     case "place": {
       const view = state.pool.find((v) => v.guard.id === move.guardId);
@@ -274,6 +349,87 @@ function PoolDropArea({ children }: { children: React.ReactNode }) {
 }
 
 // ─────────────────────────────────────────────────────────
+// 休みの箱（有給・内勤・会欠・2026-11-30・赤尾さんの要望④）
+//
+// 🔴 箱はプール（＝「外す」の落とし先）の中にある。pointerWithin は両方を返すので、
+//   箱に乗っているときは箱だけを返す。順番任せにすると、箱に落としたのに「外す」になりうる
+// 🔴 箱はプールの上（検索欄の下）に置く。250名のプールの下に置くと、
+//   ドラッグしたまま一番下までスクロールさせることになる
+// ─────────────────────────────────────────────────────────
+const OFF_BOX_PREFIX = "offbox:";
+
+const boardCollision: CollisionDetection = (args) => {
+  const hits = pointerWithin(args);
+  const box = hits.find((h) => String(h.id).startsWith(OFF_BOX_PREFIX));
+  return box ? [box] : hits;
+};
+
+function OffBoxDropArea({ box, editable }: { box: OffBox; editable: boolean }) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: `${OFF_BOX_PREFIX}${box.offKind}`,
+    data: { type: "offBox", offKind: box.offKind },
+    disabled: !editable,
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      className={[
+        "min-h-14 rounded-md border px-1.5 py-1 transition-all duration-150 ease-in-out",
+        isOver
+          ? "border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500/30"
+          : "border-dashed border-slate-300 bg-slate-50",
+      ].join(" ")}
+    >
+      <div className="flex items-baseline justify-between">
+        <span className="text-[12px] font-semibold text-slate-600">{box.label}</span>
+        <span className="text-[13px] font-bold tabular-nums text-slate-800">
+          {box.entries.length}
+        </span>
+      </div>
+      <div className="mt-0.5 flex flex-wrap gap-1">
+        {box.entries.map((e) => (
+          <OffBoxEntry key={e.assignmentId} entry={e} offKind={box.offKind} editable={editable} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** 箱の中の1名。🔴 プールへ戻すと外れる（盤面の名札をプールへ戻すのと同じ手つき・11/30 柴山） */
+function OffBoxEntry({
+  entry,
+  offKind,
+  editable,
+}: {
+  entry: OffBox["entries"][number];
+  offKind: OffKind;
+  editable: boolean;
+}) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `offentry:${entry.assignmentId}`,
+    data: { type: "offEntry", assignmentId: entry.assignmentId, offKind, view: entry.view },
+    // 楽観更新の仮 id のあいだは掴ませない（サーバに無い id で外そうとしてしまう）
+    disabled: !editable || entry.assignmentId.startsWith("optimistic:"),
+  });
+  return (
+    <span
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      title={entry.view.guard.name}
+      className={[
+        "touch-none rounded border border-slate-300 bg-white px-1 text-[12px] leading-5 text-slate-700",
+        "transition-all duration-150 ease-in-out",
+        editable ? "cursor-grab hover:bg-slate-100" : "",
+        isDragging ? "opacity-30" : "",
+      ].join(" ")}
+    >
+      {entry.view.guard.short_name}
+    </span>
+  );
+}
+
+// ─────────────────────────────────────────────────────────
 // 得意先タブ・空表示
 //
 // 🔴 なぜサーバから JSX ではなく**データ**を受け取るのか（2026-09-03 修正）
@@ -395,6 +551,10 @@ export type BoardDndProps = {
   filtered: boolean;
   /** 枠が0件のときに出す案内 */
   empty: EmptyBoardView;
+  /** 表示中の日（YYYY-MM-DD）。休みの箱に入れるときに使う */
+  workDate: string;
+  /** 休みの箱（有給・内勤・会欠の終日） */
+  offBoxes: OffBox[];
   /** 非現場ステータス（有給・研修 …）。人数だけあればよい */
   /** 🔴 非現場（休み・内勤など）。氏名まで出す（2026-09-16） */
   offGroups: { label: string; names: string[] }[];
@@ -415,13 +575,18 @@ export function BoardDnd({
   totalPlaced,
   filtered,
   empty,
+  workDate,
+  offBoxes,
   offGroups,
   lentGroups,
 }: BoardDndProps) {
-  const [state, applyMove] = useOptimistic<BoardState, Move>({ rows, pool }, reduce);
+  const [state, applyMove] = useOptimistic<BoardState, Move>({ rows, pool, offBoxes }, reduce);
   const [, startTransition] = useTransition();
   const [dragging, setDragging] = useState<
-    { kind: "plate"; plate: PlateView } | { kind: "pool"; view: GuardView } | null
+    | { kind: "plate"; plate: PlateView }
+    | { kind: "pool"; view: GuardView }
+    | { kind: "offEntry"; view: GuardView }
+    | null
   >(null);
   const [error, setError] = useState<{ message: string; details: string[] } | null>(null);
 
@@ -468,6 +633,7 @@ export function BoardDnd({
     const data = event.active.data.current;
     if (data?.type === "plate") setDragging({ kind: "plate", plate: data.plate as PlateView });
     else if (data?.type === "pool") setDragging({ kind: "pool", view: data.view as GuardView });
+    else if (data?.type === "offEntry") setDragging({ kind: "offEntry", view: data.view as GuardView });
   }
 
   function handleDragEnd(event: DragEndEvent) {
@@ -475,6 +641,50 @@ export function BoardDnd({
     const over = event.over?.data.current;
     const active = event.active.data.current;
     if (!over || !active) return;
+
+    // ── 休みの箱（2026-11-30） ──
+    // プール → 箱
+    if (active.type === "pool" && over.type === "offBox") {
+      const guardId = (active.view as GuardView).guard.id;
+      const offKind = over.offKind as OffKind;
+      run({ type: "off", guardId, offKind }, () =>
+        placeOffFromBoard({ guardId, workDate, offKind }),
+      );
+      return;
+    }
+    // 🔴 盤面の名札は直接は入れない（2手・11/30 柴山）。黙って何もしないと壊れて見えるので理由を出す
+    if (active.type === "plate" && over.type === "offBox") {
+      setError({
+        message: "現場に置いてある人は、いったんプールに戻してから休みの箱へ入れてください。",
+        details: [],
+      });
+      return;
+    }
+    if (active.type === "offEntry") {
+      const assignmentId = active.assignmentId as string;
+      // 箱 → 別の箱（同じ箱に戻しただけなら何もしない）
+      if (over.type === "offBox") {
+        const offKind = over.offKind as OffKind;
+        if (offKind === active.offKind) return;
+        const guardId = (active.view as GuardView).guard.id;
+        run({ type: "offMove", assignmentId, offKind }, () =>
+          placeOffFromBoard({ guardId, workDate, offKind }),
+        );
+        return;
+      }
+      // 箱 → プール（＝休みを外す）
+      if (over.type === "pool") {
+        run({ type: "unoff", assignmentId }, () => removeOffFromBoard({ assignmentId }));
+        return;
+      }
+      if (over.type === "shift") {
+        setError({
+          message: "休みの人は、いったんプールに戻してから枠へ置いてください。",
+          details: [],
+        });
+      }
+      return;
+    }
 
     // プール → 枠
     if (active.type === "pool" && over.type === "shift") {
@@ -625,7 +835,7 @@ export function BoardDnd({
       // 🔴 pointerWithin にする。既定の rectIntersection は
       //   カードが密に並ぶ画面で「隣の枠が反応する」ことがある。
       //   ポインタが乗っている先＝置く先、が管制の期待に合う
-      collisionDetection={pointerWithin}
+      collisionDetection={boardCollision}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
       onDragCancel={() => setDragging(null)}
@@ -823,6 +1033,13 @@ export function BoardDnd({
                 ))}
             </div>
 
+            {/* ── 休みの箱（2026-11-30）。プールから引っぱって入れる＝終日。プールへ戻すと外れる ── */}
+            <div className="grid grid-cols-3 gap-2 px-3 pb-2">
+              {state.offBoxes.map((b) => (
+                <OffBoxDropArea key={b.offKind} box={b} editable={editable} />
+              ))}
+            </div>
+
             {/* 🔴 3列（2026-10-05）。4列だと名札が狭く、名前やバッジが入りきらなかった */}
             {/* 🔴 あかさたなの見出しを挟む（2026-11-17・赤尾さんの要望）。並びはフリガナ順のまま。
                 見出しは同じグリッドに全幅で挟む。光らせる位置（keys.cursor）は visiblePool の通し番号で数える */}
@@ -917,7 +1134,7 @@ export function BoardDnd({
             <Plate plate={dragging.plate} />
           </div>
         )}
-        {dragging?.kind === "pool" && (
+        {(dragging?.kind === "pool" || dragging?.kind === "offEntry") && (
           <div className="rotate-2 opacity-95 shadow-lg">
             <PoolPlate view={dragging.view} />
           </div>
