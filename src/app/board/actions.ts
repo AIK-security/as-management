@@ -29,6 +29,7 @@ import {
 } from "@/lib/board-format";
 import { findOverlaps, type Span } from "@/lib/overlap";
 import { createClient } from "@/lib/supabase/server";
+import { findSameNameSite } from "@/lib/site-duplicate";
 import { setOff } from "@/app/offs/actions";
 import type { JobCounts, JobType, OffKind, OffWorkKind, WorkKind } from "@/lib/types";
 
@@ -805,7 +806,16 @@ export type SameSiteConflict = {
  */
 export type AddShiftResult =
   | { ok: true; created: number; skipped: number }
-  | { ok: false; message: string; conflicts?: SameSiteConflict[] };
+  | {
+      ok: false;
+      message: string;
+      conflicts?: SameSiteConflict[];
+      /**
+       * 🔴 新しい現場として送られたが、同じ得意先に同じ名前の現場が既にあった（2026-12-07）。
+       *   作らずに返す。画面はこの現場を選び直し、もう一度押してもらう。
+       */
+      sameNameSite?: { id: string; name: string; customerName: string | null };
+    };
 
 export async function addShift(input: {
   /** 既存現場を選んだ場合 */
@@ -857,6 +867,34 @@ export async function addShift(input: {
     if (!name) return { ok: false, message: "現場名を入れてください。" };
     // 🔴 得意先は必須（2026-10-02）。現場は〈現場名 × 得意先〉で1件
     if (!input.newSiteCustomerId) return { ok: false, message: "得意先を選んでください。" };
+
+    // 🔴 同じ得意先に同じ名前の現場があれば作らない（2026-12-07・site-duplicate.ts）。
+    //   候補を選ばずに打った場合と、前回この下の枠の作成で失敗して現場だけが残った場合の両方を止める。
+    const { site: same, error: sError } = await findSameNameSite(
+      supabase,
+      input.newSiteCustomerId,
+      name,
+    );
+    if (sError) return { ok: false, message: toMessage(sError) };
+    if (same) {
+      if (same.status !== "active") {
+        return {
+          ok: false,
+          message: `同じ得意先に「${same.name}」（${same.site_code}）が停止中で登録されています。現場マスタで再開してから選んでください。`,
+        };
+      }
+      if (same.jurisdiction_id !== input.jurisdictionId) {
+        return {
+          ok: false,
+          message: `同じ得意先に「${same.name}」（${same.site_code}）が別の管轄で登録されています。新しくは作りません。`,
+        };
+      }
+      return {
+        ok: false,
+        message: `同じ得意先に「${same.name}」が既にあります。この現場を選び直しました。内容を確かめて、もう一度［追加］を押してください。`,
+        sameNameSite: { id: same.id, name: same.name, customerName: same.customerName },
+      };
+    }
 
     const { data: created, error: cError } = await supabase
       .from("sites")

@@ -11,6 +11,7 @@
 import { refresh } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { findSameNameSite } from "@/lib/site-duplicate";
 
 export type ActionResult = { ok: true } | { ok: false; message: string };
 
@@ -206,6 +207,19 @@ export async function createSite(input: {
   if (!input.customerId) return { ok: false, message: "得意先を選んでください。" };
 
   const supabase = await createClient();
+
+  // 🔴 同じ得意先に同じ名前の現場があれば作らない（2026-12-07・site-duplicate.ts）
+  const { site: same, error: sError } = await findSameNameSite(supabase, input.customerId, name);
+  if (sError) return { ok: false, message: toMessage(sError) };
+  if (same) {
+    return {
+      ok: false,
+      message:
+        `同じ得意先に「${same.name}」（${same.site_code}）が既にあります` +
+        (same.status === "active" ? "。現場の一覧から開いてください。" : "（停止中）。一覧から開いて再開してください。"),
+    };
+  }
+
   const { data, error } = await supabase
     .from("sites")
     .insert({

@@ -51,6 +51,8 @@ export function AddShiftDialog({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<SitePick | null>(null);
+  // 同じ名前の現場を選び直した（時刻はひな形で上書きしていない）とき true（2026-12-07）
+  const [keptTimes, setKeptTimes] = useState(false);
   const [cursor, setCursor] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,6 +123,7 @@ export function AddShiftDialog({
 
   function choose(site: SitePick) {
     setPicked(site);
+    setKeptTimes(false);
     setConflicts(null); // 別の現場の確認を出したままにしない
     setQuery(site.name);
     // 🔴 ひな形があるものだけ上書きする。無い現場で 0 時に潰さない
@@ -172,6 +175,27 @@ export function AddShiftDialog({
         return;
       }
       setConflicts(null);
+      // 🔴 同じ得意先に同じ名前の現場があった（2026-12-07）。新しくは作られていない。
+      //   その現場を選び直す。🔴 時刻は**上書きしない**（choose() は使わない）。
+      //   打ち込んだ時刻を現場のひな形で黙って差し替えると、押し直したときに別の時刻で作られる。
+      //   候補に無いのは、前回の失敗で現場だけが残り、盤面がまだ読み直されていない場合。
+      if ("sameNameSite" in result && result.sameNameSite) {
+        const s = result.sameNameSite;
+        const pick: SitePick = sitePicks.find((p) => p.id === s.id) ?? {
+          id: s.id,
+          name: s.name,
+          short_name: s.name.slice(0, 8),
+          customerName: s.customerName,
+          plan_start_h: null,
+          plan_start_m: null,
+          plan_end_h: null,
+          plan_end_m: null,
+          plan_break: null,
+        };
+        setPicked(pick);
+        setKeptTimes(true);
+        setQuery(pick.name);
+      }
       setError(result.message ?? "追加できませんでした。");
       return;
     }
@@ -331,7 +355,8 @@ export function AddShiftDialog({
 
         {picked && (
           <div className="mt-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[12px] text-emerald-800">
-            既存の現場：{picked.name}（時刻はこの現場の予定から入れました）
+            既存の現場：{picked.name}
+            {keptTimes ? "（時刻は入力したままです）" : "（時刻はこの現場の予定から入れました）"}
           </div>
         )}
 
