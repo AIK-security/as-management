@@ -84,7 +84,8 @@ Public Sub 新システムCSV_送る()
         MsgBox "べんり君の設定シートに URL がありません。", vbOKOnly + vbExclamation
         Exit Sub
     End If
-    blnLocal = (LCase$(strUrl) Like "http://localhost*")
+    ' localhost の直後が「:」「/」「行末」のときだけ受け口とみなす（localhost.〇〇.com を通さない）
+    blnLocal = fncIsLocalhost(strUrl)
 
     If Not blnLocal And Not ALLOW_SEND Then
         MsgBox "ShiftMax への送信は止めてあります（ALLOW_SEND = False）。" & vbCrLf _
@@ -186,6 +187,27 @@ Private Function fncHasSheet(ByVal wb As Workbook, ByVal strName As String) As B
     Set ws = wb.Worksheets(strName)
     fncHasSheet = Not ws Is Nothing
     On Error GoTo 0
+End Function
+
+' 送り先が手元の受け口か（http://localhost・http://localhost:8765・http://localhost/… だけ）
+Private Function fncIsLocalhost(ByVal strUrl As String) As Boolean
+    Dim s As String
+    s = LCase$(Trim$(strUrl))
+    fncIsLocalhost = (s = "http://localhost") Or (s Like "http://localhost:*") Or (s Like "http://localhost/*")
+End Function
+
+' 名前付き範囲を取る。シートから取れなければブック全体の名前から取る
+'   （ブック全体の名前が別のシートを指していると ws.Range はエラー 1004 になるため）
+Private Function fncNamedRange(ByVal wb As Workbook, ByVal ws As Worksheet, ByVal strName As String) As Range
+    Dim rng As Range
+    On Error Resume Next
+    Set rng = ws.Range(strName)
+    If rng Is Nothing Then Set rng = wb.Names(strName).RefersToRange
+    On Error GoTo 0
+    If rng Is Nothing Then
+        Err.Raise vbObjectError + 1, , "べんり君に名前付き範囲「" & strName & "」が見つかりません。"
+    End If
+    Set fncNamedRange = rng
 End Function
 
 ' 設定シート：A列の項目名 → B列の値
@@ -307,8 +329,8 @@ Private Function fncMasterDict(ByVal wb As Workbook, ByVal strSheet As String, _
     Dim dic As Object, ws As Worksheet, rngK As Range, rngV As Range, r As Long, k As String
     Set dic = CreateObject("Scripting.Dictionary")
     Set ws = wb.Worksheets(strSheet)
-    Set rngK = ws.Range(strKeyName)
-    Set rngV = ws.Range(strValName)
+    Set rngK = fncNamedRange(wb, ws, strKeyName)
+    Set rngV = fncNamedRange(wb, ws, strValName)
     For r = 1 To rngK.Rows.Count
         k = Trim$(CStr(rngK.Cells(r, 1).Value))
         If k <> "" Then
@@ -401,6 +423,12 @@ Private Function fncSplitFileName(ByVal strFileName As String, ByRef strDate As 
     strDate = Replace(arr(1), "-", "/")
     If Not IsDate(strDate) Then Exit Function
     strKankatu = arr(UBound(arr))
+    ' 2回目のダウンロードでブラウザが付ける「 (1)」を外す
+    Dim p As Long
+    p = InStrRev(strKankatu, " (")
+    If p > 0 And Right$(strKankatu, 1) = ")" Then
+        If IsNumeric(Mid$(strKankatu, p + 2, Len(strKankatu) - p - 2)) Then strKankatu = Left$(strKankatu, p - 1)
+    End If
     fncSplitFileName = (strKankatu <> "")
 End Function
 
@@ -411,8 +439,8 @@ Private Function fncFindKankatu(ByVal wb As Workbook, ByVal strName As String, B
 
     fncFindKankatu = False
     Set ws = wb.Worksheets("マスター")
-    Set rngCd = ws.Range("管轄マスター_管轄コード")
-    Set rngDisp = ws.Range("管轄マスター_管轄表示")
+    Set rngCd = fncNamedRange(wb, ws, "管轄マスター_管轄コード")
+    Set rngDisp = fncNamedRange(wb, ws, "管轄マスター_管轄表示")
 
     For r = 1 To rngCd.Rows.Count
         If CStr(rngCd.Cells(r, 1).Value) <> "" Then
@@ -444,7 +472,7 @@ Private Function fncFindKankatu(ByVal wb As Workbook, ByVal strName As String, B
 End Function
 
 '==========================================================================
-' 通信（べんり君の fncSend2 と同じ形：MSXML2.ServerXMLHTTP・同期・先に GET を1回）
+' 通信（べんり君の fncSend2 と同じ形：XMLHTTP が先・同期・先に GET を1回）
 '==========================================================================
 Private Function fncEndpoint(ByVal strUrl As String) As String
     If Right$(strUrl, 1) <> "/" Then strUrl = strUrl & "/"
@@ -453,22 +481,39 @@ End Function
 
 Private Sub fncPost(ByVal strEndpoint As String, ByVal strForm As String, ByRef lngStatus As Long, ByRef strResp As String)
     Dim x As Object
-    Set x = CreateObject("MSXML2.ServerXMLHTTP.6.0")
-    x.setTimeouts 30000, 30000, 30000, 120000
+    Set x = fncCreateXmlHttp()
+    If x Is Nothing Then Err.Raise vbObjectError + 2, , "通信部品（XMLHTTP）を作れませんでした。"
 
-    ' べんり君と同じく、パラメータ無しの GET を先に1回（ServerXMLHTTP のエラー回避）。失敗しても続ける
+    ' べんり君（modWeb.fncSend2）と同じ：証明書エラーを無視する指定・パラメータ無しの GET を先に1回。失敗しても続ける
     On Error Resume Next
+    x.setOption(2) = 13056
     x.Open "GET", strEndpoint, False
-    x.send ""
+    x.send CVar("")
     Err.Clear
     On Error GoTo 0
 
     x.Open "POST", strEndpoint, False
     x.setRequestHeader "Content-Type", "application/x-www-form-urlencoded;charset=UTF-8"
-    x.send strForm
+    x.send CVar(strForm)
     lngStatus = x.Status
     strResp = x.responseText
 End Sub
+
+' べんり君（modWeb.fncCreateXmlHttp）と同じ順で通信部品を作る（XMLHTTP が先、ServerXMLHTTP は控え）
+'   2026-12-10：12/9 版は ServerXMLHTTP 固定だった（記憶違い）。べんり君の実物のコードで確かめて直した
+Private Function fncCreateXmlHttp() As Object
+    Dim v As Variant
+    On Error Resume Next
+    For Each v In Array("Msxml2.XMLHTTP.6.0", "Msxml2.XMLHTTP.5.0", "Msxml2.XMLHTTP.4.0", "Msxml2.XMLHTTP.3.0", _
+                        "Msxml2.XMLHTTP", "Microsoft.XMLHTTP", _
+                        "Msxml2.ServerXMLHTTP.6.0", "Msxml2.ServerXMLHTTP.5.0", "Msxml2.ServerXMLHTTP.4.0", _
+                        "Msxml2.ServerXMLHTTP.3.0", "Msxml2.ServerXMLHTTP", "Microsoft.ServerXMLHTTP")
+        Err.Clear
+        Set fncCreateXmlHttp = CreateObject(CStr(v))
+        If Err.Number = 0 And Not fncCreateXmlHttp Is Nothing Then Exit Function
+    Next
+    Set fncCreateXmlHttp = Nothing
+End Function
 
 ' 応答の1行目を「結果コード」「メッセージ」に分ける
 Private Sub fncFirstLine(ByVal strResp As String, ByRef strCode As String, ByRef strMsg As String)
@@ -484,9 +529,12 @@ Private Sub fncFirstLine(ByVal strResp As String, ByRef strCode As String, ByRef
     If UBound(arr) >= 2 Then strMsg = strMsg & " " & Replace(arr(2), """", "")
 End Sub
 
-' UTF-8 でパーセントエンコード（英数字と - _ . ~ 以外）
+' UTF-8 でパーセントエンコード。JavaScript の encodeURIComponent と同じ結果にする
+'   （べんり君は ScriptControl の encodeURIComponent を使う。変換しないのは 英数字と - _ . ! ~ * ' ( ) ）
+'   🔴 べんり君の ScriptControl は32ビット版 Office にしか無く、64ビット版ではべんり君自身が送れない（2026-12-10 判明）。
+'      このツールは自前でエンコードするので、どちらでも動く
 Private Function fncUrlEncode(ByVal s As String) As String
-    Dim st As Object, b() As Byte, i As Long, sb As String
+    Dim st As Object, b() As Byte, i As Long, arrOut() As String
     If Len(s) = 0 Then Exit Function
     Set st = CreateObject("ADODB.Stream")
     st.Type = 2
@@ -498,15 +546,17 @@ Private Function fncUrlEncode(ByVal s As String) As String
     st.Position = 3           ' BOM を飛ばす
     b = st.Read
     st.Close
+    ' 1バイトずつ文字列をつなぐと長い本文で固まるため、配列に入れて最後に Join する
+    ReDim arrOut(LBound(b) To UBound(b))
     For i = LBound(b) To UBound(b)
         Select Case b(i)
-            Case 48 To 57, 65 To 90, 97 To 122, 45, 46, 95, 126
-                sb = sb & Chr$(b(i))
+            Case 48 To 57, 65 To 90, 97 To 122, 45, 46, 95, 126, 33, 39, 40, 41, 42
+                arrOut(i) = Chr$(b(i))
             Case Else
-                sb = sb & "%" & Right$("0" & Hex$(b(i)), 2)
+                arrOut(i) = "%" & Right$("0" & Hex$(b(i)), 2)
         End Select
     Next
-    fncUrlEncode = sb
+    fncUrlEncode = Join(arrOut, "")
 End Function
 
 ' 読み込んだ CSV の隣に置くファイルの名前（例：べんり君_2026-12-08_東京_送信結果.txt）
