@@ -78,6 +78,8 @@ export default async function HandoffPage({
   const onsiteCancelCount = data.rows.filter((r) => r.onsiteCancelled).length;
   const absentCompanyCount = data.rows.filter((r) => r.note === "absentCompany").length;
   const trainingCount = data.rows.filter((r) => r.note === "training").length;
+  const paidLeaveCount = data.rows.filter((r) => r.note === "paidLeave").length;
+  const substituteHolidayCount = data.rows.filter((r) => r.note === "substituteHoliday").length;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -140,7 +142,7 @@ export default async function HandoffPage({
 
       <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4">
         <p className="t-meta text-slate-500">
-          確定した枠を、べんり君と同じ18列の CSV にします。1行が隊員1人です。ShiftMax の勤怠・給与の計算に使われます。休みの画面で入れた会社都合欠勤と、週表で入れた研修も、べんり君と同じ形の行で最後に入ります。
+          確定した枠を、べんり君と同じ18列の CSV にします。1行が隊員1人です。ShiftMax の勤怠・給与の計算に使われます。休みの画面・配置ボードの箱で入れた会社都合欠勤・有給休暇・振替休日と、週表で入れた研修も、べんり君と同じ形の行で最後に入ります。
         </p>
 
         {/* 🔴 未確認のまま引き渡そうとしたら知らせる（requirements.md §4-3）。止めはしない ──
@@ -205,12 +207,14 @@ export default async function HandoffPage({
           </section>
         )}
 
-        {(partnerCount > 0 || vacantCount > 0 || onsiteCancelCount > 0 || absentCompanyCount > 0 || trainingCount > 0) && (
+        {(partnerCount > 0 || vacantCount > 0 || onsiteCancelCount > 0 || absentCompanyCount > 0 || paidLeaveCount > 0 || substituteHolidayCount > 0 || trainingCount > 0) && (
           <p className="t-meta text-slate-600">
             {partnerCount > 0 && <>協力会社の隊員 {partnerCount} 名は「応援」の行にまとめ、会社名を予定コメントに足しています。</>}
             {vacantCount > 0 && <>　人が入っていない {vacantCount} 名ぶんは、個人コード 0 の行で出しています。</>}
             {onsiteCancelCount > 0 && <>　現着中止の {onsiteCancelCount} 名は、区分「現中」の警備先番号で出しています。</>}
             {absentCompanyCount > 0 && <>　会社都合欠勤の {absentCompanyCount} 名は、最後に「会社欠」の行で出しています。</>}
+            {paidLeaveCount > 0 && <>　有給休暇の {paidLeaveCount} 名は、最後に「有休」の行で出しています。</>}
+            {substituteHolidayCount > 0 && <>　振替休日の {substituteHolidayCount} 名は、最後に「振休」の行で出しています。</>}
             {trainingCount > 0 && <>　研修の {trainingCount} 名は、最後に「教育」の行で出しています（勤務名は研修をした現場名）。</>}
           </p>
         )}

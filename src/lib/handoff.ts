@@ -25,13 +25,15 @@
 //      → 2026-11-10：**研修も出す**（下の TRAINING）。週表で研修に現場と時刻を入れるようにした。
 //        時刻は研修をした現場の上下番時刻（確認担当）。勤務名＝現場名・備考＝「研修」（べんり君の今の形のまま）。
 //        🔴 現場が未入力の研修が1件でもあればダウンロードさせない（時刻の無い行を給与側へ渡さない・柴山）
+//      → 2026-12-10：**有休・振休も出す**（下の NO_TIME_OFFS）。確認担当の回答で、有休・内勤も給与計算で使っていると分かった。
+//        🔴 内勤（9月は毎日・延べ197人・時刻は毎回あり）と新任教育は**まだ出していない**。新システムが時刻を持っていないため
 //   5. 貸出（AS の隊員を協力会社へ出す）は出さない（べんり君での扱いが未確認）
 //   6. 班名は空、サブは role='sub' のときだけ 1
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/fetch-all";
 import { WORK_KIND_LABEL, compareByKana, toShiftMaxDate } from "@/lib/board-format";
-import type { WorkKind } from "@/lib/types";
+import type { OffKind, WorkKind } from "@/lib/types";
 
 /**
  * 18列の見出し。
@@ -62,10 +64,10 @@ export const HANDOFF_HEADER = [
 
 /** 画面で並べる1行（CSV の1行と一対一）。cells が CSV にそのまま出る */
 export type HandoffRow = {
-  /** 休みの行（会社都合欠勤・研修）は枠が無いので null */
+  /** 休みの行（会社都合欠勤・有休・振休・研修）は枠が無いので null */
   shiftId: string | null;
-  /** 画面で「応援に寄せた」「空き」「会社都合欠勤」「研修」を見分けるための印。CSV には出ない */
-  note: "partner" | "vacant" | "absentCompany" | "training" | null;
+  /** 画面で「応援に寄せた」「空き」「会社都合欠勤」「有休」「振休」「研修」を見分けるための印。CSV には出ない */
+  note: "partner" | "vacant" | "absentCompany" | "paidLeave" | "substituteHoliday" | "training" | null;
   /** 🔴 この人だけ現着中止（2026-10-08）。画面で「現中」と見せるための印。CSV には出ない */
   onsiteCancelled: boolean;
   cells: string[];
@@ -176,6 +178,26 @@ const ABSENT_COMPANY = {
 } as const;
 
 /**
+ * 🔴 時刻の無い休みの行（2026-12-10 に会社都合欠勤の作りを広げた）。どれも得意先 ㈱And Security（107）。
+ *   確認担当の回答（12/10）：有休・内勤は管制が入れ、確認担当が直し、**給与計算で使っている** → 出す。
+ *   区分（kindLabel）は ShiftMax 勤務マスターの「略称」そのまま。🔴 有休は末尾に「.」が付く（9月のべんり君で確認）。
+ *   予定コメント：会社都合欠勤は「会社都合欠勤」（10/13）／有休は空（9/28 のべんり君で空）／振休は9月に1件だけで空とした。
+ *   内勤（102・時刻あり）と新任教育（104）はまだ出さない ── 新システムが時刻を持っていない（次の段）。
+ */
+type NoTimeOffNote = "absentCompany" | "paidLeave" | "substituteHoliday";
+const NO_TIME_OFFS: readonly {
+  offKind: OffKind;
+  note: NoTimeOffNote;
+  kindLabel: string;
+  label: string;
+  comment: string;
+}[] = [
+  { offKind: "absent_company", note: "absentCompany", kindLabel: ABSENT_COMPANY.kindLabel, label: ABSENT_COMPANY.label, comment: ABSENT_COMPANY.label },
+  { offKind: "paid_leave", note: "paidLeave", kindLabel: "有休.", label: "有給休暇", comment: "" },
+  { offKind: "substitute_holiday", note: "substituteHoliday", kindLabel: "振休", label: "振替休日", comment: "" },
+];
+
+/**
  * 🔴 研修の行（2026-11-10・確認担当がべんり君で作っている形）。
  *   得意先は ㈱And Security（担当コード 107）、勤務は区分「教育」。
  *   勤務名（4列目）＝研修をした現場名、時刻＝その現場の上下番時刻、備考（予定コメント）＝「研修」。
@@ -228,13 +250,16 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
       .select("staff_code, guard_no, name, jurisdiction_id")
       .like("name", "応援%")
       .eq("status", "active"),
-    // 会社都合欠勤（休みの画面の「会欠」）。休みは枠に属さないので、隊員の管轄で絞る
+    // 時刻の無い休み（会社都合欠勤・有休・振休）。休みは枠に属さないので、隊員の管轄で絞る
     supabase
       .from("assignments")
-      .select("guard:guards!inner ( staff_code, guard_no, name, name_kana, jurisdiction_id )")
+      .select("off_kind, guard:guards!inner ( staff_code, guard_no, name, name_kana, jurisdiction_id )")
       .eq("work_date", workDate)
       .eq("kind", "off")
-      .eq("off_kind", "absent_company")
+      .in(
+        "off_kind",
+        NO_TIME_OFFS.map((o) => o.offKind),
+      )
       .eq("status", "planned")
       .eq("guard.jurisdiction_id", jurisdictionId),
     // 研修（週表の業務外）。会社都合欠勤と同じく隊員の管轄で絞る（2026-11-10）
@@ -253,7 +278,7 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
   ]);
   if (shiftRes.error) throw new Error(`枠の取得に失敗しました: ${shiftRes.error.message}`);
   if (supportRes.error) throw new Error(`応援の隊員の取得に失敗しました: ${supportRes.error.message}`);
-  if (absentRes.error) throw new Error(`会社都合欠勤の取得に失敗しました: ${absentRes.error.message}`);
+  if (absentRes.error) throw new Error(`休み（会社都合欠勤・有休・振休）の取得に失敗しました: ${absentRes.error.message}`);
   if (trainingRes.error) throw new Error(`研修の取得に失敗しました: ${trainingRes.error.message}`);
 
   const allShifts = (shiftRes.data ?? []) as unknown as ShiftRaw[];
@@ -276,14 +301,15 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
 
   // ── 警備先番号（〈得意先の担当コード × 区分〉→ 番号）──────────────
   // 🔴 duty_codes は 1,593行あり、1,000行で切れる。必要な得意先だけに絞ったうえで最後まで読む
+  type OffGuard = { staff_code: string | null; guard_no: string | null; name: string; name_kana: string | null };
   const absents = (
     (absentRes.data ?? []) as unknown as {
-      guard: { staff_code: string | null; guard_no: string | null; name: string; name_kana: string | null };
+      off_kind: OffKind;
+      guard: OffGuard;
     }[]
   )
-    .map((a) => a.guard)
     // フリガナ順（プールと同じ並び）。同じ人が区分違いで2行あっても、べんり君と同じく行のまま出す
-    .sort(compareByKana);
+    .sort((a, b) => compareByKana(a.guard, b.guard));
 
   type TrainingRaw = {
     duty_start_h: number | null;
@@ -442,26 +468,28 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
     }
   }
 
-  // ── 会社都合欠勤（2026-10-13）── 日勤→夜勤の後ろに置く ──────────────
-  if (absents.length > 0) {
-    const duty = dutyByKey.get(`${ABSENT_COMPANY.customerStaffCode}:${ABSENT_COMPANY.kindLabel}`);
+  // ── 時刻の無い休み（会社都合欠勤 10/13・有休・振休 12/10）── 日勤→夜勤の後ろに、この順で置く ──
+  for (const o of NO_TIME_OFFS) {
+    const guards = absents.filter((a) => a.off_kind === o.offKind).map((a) => a.guard);
+    if (guards.length === 0) continue;
+    const duty = dutyByKey.get(`${ABSENT_COMPANY.customerStaffCode}:${o.kindLabel}`);
     if (!duty) {
       missing.push({
-        siteName: ABSENT_COMPANY.label,
+        siteName: o.label,
         customerName: ABSENT_COMPANY.customerName,
-        kindLabel: ABSENT_COMPANY.kindLabel,
+        kindLabel: o.kindLabel,
       });
     }
-    for (const g of absents) {
+    for (const g of guards) {
       rows.push({
         shiftId: null,
-        note: "absentCompany",
+        note: o.note,
         onsiteCancelled: false,
         cells: [
           date,
           duty?.sm_site_code ?? "",
           duty?.guard_target_no ?? "",
-          ABSENT_COMPANY.label,
+          o.label,
           "",
           "", // 開始時間〜昼休憩は空（べんり君でも空）
           "",
@@ -471,7 +499,7 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
           g.staff_code ?? "",
           g.guard_no ?? "",
           g.name,
-          ABSENT_COMPANY.label, // べんり君の「備考」＝予定コメント
+          o.comment, // べんり君の「備考」＝予定コメント
           "0",
           "0",
           "0",
