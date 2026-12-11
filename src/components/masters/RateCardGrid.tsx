@@ -6,6 +6,8 @@
 //   🔴 残業は時間単価のことが多い（見積書「残業 時間 ¥3,800」）。時間単価は「/時」を付けて格子に出す。
 //   格子に入らない行（その他の職種・通常の時間単価）は下に行の一覧で出す。
 //   値が1つも無い行（残業の無い表の残業行など）は出さない。
+// 🔴 縦線は全部の列の間に入れる（12/11 柴山「縦の罫線が無いところがあって見づらい」）。
+//   金額の格子は列を縦に追って読むので、共通デザインルールの「横線だけ」の例外にする。
 import {
   RATE_DAY_KIND_LABEL,
   RATE_JOB_LABEL,
@@ -76,11 +78,8 @@ export function RateCardGrid({ card }: { card: RateCard }) {
               </tr>
               <tr>
                 {GRID_SHIFTS.flatMap((s) =>
-                  GRID_DAYS.map((d, i) => (
-                    <th
-                      key={`${s}-${d}`}
-                      className={`border-b border-slate-200 px-3 py-1 text-right ${i === 0 ? "border-l" : ""}`}
-                    >
+                  GRID_DAYS.map((d) => (
+                    <th key={`${s}-${d}`} className="border-b border-l border-slate-200 px-3 py-1 text-right">
                       {RATE_DAY_KIND_LABEL[d]}
                     </th>
                   )),
@@ -95,12 +94,12 @@ export function RateCardGrid({ card }: { card: RateCard }) {
                     {r.overtime && <span className="ml-1 text-xs font-medium text-amber-600">残業</span>}
                   </th>
                   {GRID_SHIFTS.flatMap((s) =>
-                    segmentsOf(cellItems(r.job, r.overtime, s)).map((seg, i) => (
+                    segmentsOf(cellItems(r.job, r.overtime, s)).map((seg) => (
                       <td
                         key={`${s}-${seg.key}`}
                         colSpan={seg.span}
-                        className={`px-3 py-1.5 font-mono tabular-nums ${seg.span > 1 ? "text-center" : "text-right"} ${
-                          i === 0 ? "border-l border-slate-200" : ""
+                        className={`border-l border-slate-200 px-3 py-1.5 font-mono tabular-nums ${
+                          seg.span > 1 ? "text-center" : "text-right"
                         } ${seg.item ? "font-semibold text-slate-900" : "text-slate-300"}`}
                       >
                         {seg.item ? yen(seg.item.amount) : "—"}
@@ -122,7 +121,7 @@ export function RateCardGrid({ card }: { card: RateCard }) {
           <div className="border-b border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-500">
             {rows.length > 0 ? "そのほかの単価" : "単価"}
           </div>
-          <table className="w-full border-collapse text-[13px] leading-snug">
+          <table className="w-full border-collapse text-[13px] leading-snug [&_td]:border-l [&_th]:border-l [&_td:first-child]:border-l-0 [&_th:first-child]:border-l-0 [&_td]:border-slate-200 [&_th]:border-slate-200">
             <tbody>
               {others.map((i) => (
                 <tr key={i.id} className="border-b border-slate-100 last:border-b-0">

@@ -21,6 +21,13 @@ import { RateCardGrid, yen } from "@/components/masters/RateCardGrid";
 
 const ACTION = "/masters/rates";
 
+/**
+ * 🔴 表には縦線を全部の列の間に入れ、外枠で囲む（12/11 柴山「縦の罫線が無いところがあって見づらい」）。
+ *   金額を列で追って読む画面なので、共通デザインルールの「横線だけ」の例外にする
+ */
+const TABLE_BOX = "overflow-x-auto rounded-md border border-slate-200";
+const TABLE = "w-full border-collapse text-[13px] leading-snug [&_td]:border-l [&_th]:border-l [&_td:first-child]:border-l-0 [&_th:first-child]:border-l-0 [&_td]:border-slate-200 [&_th]:border-slate-200";
+
 const FIELD =
   "h-9 w-full rounded-md border border-slate-300 px-2 text-[14px] text-slate-900 transition-all duration-150 ease-in-out focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20";
 
@@ -219,7 +226,7 @@ function CustomerDetail({ d }: { d: RateCustomerDetail }) {
         {d.extras.length === 0 ? (
           <p className="text-[13px] text-slate-500">ありません。</p>
         ) : (
-          <table className="w-full border-collapse text-[13px] leading-snug">
+          <div className={TABLE_BOX}><table className={TABLE}>
             <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
               <tr>
                 <th className="px-3 py-1.5 text-left">名前</th>
@@ -241,7 +248,7 @@ function CustomerDetail({ d }: { d: RateCustomerDetail }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </Panel>
 
@@ -263,7 +270,7 @@ function CustomerDetail({ d }: { d: RateCustomerDetail }) {
         {d.contacts.length === 0 ? (
           <p className="text-[13px] text-slate-500">登録されていません。</p>
         ) : (
-          <table className="w-full border-collapse text-[13px] leading-snug">
+          <div className={TABLE_BOX}><table className={TABLE}>
             <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
               <tr>
                 <th className="px-3 py-1.5 text-left">氏名</th>
@@ -286,7 +293,7 @@ function CustomerDetail({ d }: { d: RateCustomerDetail }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </Panel>
     </div>
@@ -295,7 +302,7 @@ function CustomerDetail({ d }: { d: RateCustomerDetail }) {
 
 function History({ rows }: { rows: RateAssignmentView[] }) {
   return (
-    <table className="mt-2 w-full border-collapse text-[13px] leading-snug">
+    <div className={`mt-2 ${TABLE_BOX}`}><table className={TABLE}>
       <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
         <tr>
           <th className="px-3 py-1.5 text-left">稼働日から</th>
@@ -324,7 +331,7 @@ function History({ rows }: { rows: RateAssignmentView[] }) {
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   );
 }
 
