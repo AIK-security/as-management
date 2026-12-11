@@ -48,6 +48,16 @@ select c.id, j.job, s.shift, d.day_kind, false,
  cross join (values ('weekday'), ('saturday'), ('holiday')) d(day_kind)
  where c.name = 'ダミー 標準 24';
 
+-- 標準 24 の残業は見積書の形（時間単価・曜日を分けない）
+insert into public.rate_card_items (rate_card_id, job, shift, day_kind, is_overtime, unit, amount, sort)
+select c.id, j.job, s.shift, 'all', true, 'hour',
+       (case j.job when 'traffic' then 3800 else 4200 end) + (case s.shift when 'night' then 600 else 0 end),
+       100 + row_number() over ()
+  from public.rate_cards c
+ cross join (values ('traffic'), ('train')) j(job)
+ cross join (values ('day'), ('night')) s(shift)
+ where c.name = 'ダミー 標準 24';
+
 -- 特別：列車見張の昼・夜だけ
 insert into public.rate_card_items (rate_card_id, job, shift, day_kind, amount, sort)
 select c.id, 'train', v.shift, 'all', v.amount, v.sort

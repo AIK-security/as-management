@@ -2,7 +2,9 @@
 //
 // 🔴 表の形は1つではない（unit-price-design.md §1-2：16マス／24マス／平日・休日のみ／誘導員A・B…）。
 //   標準の形（2職種 × 日勤・夜勤 × 平日・土曜・休日 × 通常／残業）を格子で見せ、空のマスは「—」。
-//   格子に入らない行（その他の職種・「平日・土曜」「全日」・時間単価）は下に行の一覧で出す。
+//   「全日」は3列を、「平日・土曜」は2列をまたいで1マスで出す（見積書の残業・17.5 の表の残業）。
+//   🔴 残業は時間単価のことが多い（見積書「残業 時間 ¥3,800」）。時間単価は「/時」を付けて格子に出す。
+//   格子に入らない行（その他の職種・通常の時間単価）は下に行の一覧で出す。
 //   値が1つも無い行（残業の無い表の残業行など）は出さない。
 import {
   RATE_DAY_KIND_LABEL,
@@ -30,21 +32,26 @@ export function yen(n: number): string {
 }
 
 function inGrid(i: RateCardItem): boolean {
-  return (
-    i.job !== "other" &&
-    i.unit === "person_day" &&
-    (i.day_kind === "weekday" || i.day_kind === "saturday" || i.day_kind === "holiday")
-  );
+  // 通常は人/日だけ。残業は時間単価も格子に入れる
+  return i.job !== "other" && (i.unit === "person_day" || i.is_overtime);
+}
+
+/** 1つの勤務帯（3列）に並べるマス。「全日」は3列、「平日・土曜」は2列をまたぐ */
+type Segment = { key: string; span: number; item: RateCardItem | undefined };
+
+function segmentsOf(items: RateCardItem[]): Segment[] {
+  const by = (d: RateDayKind) => items.find((i) => i.day_kind === d);
+  const all = by("all");
+  if (all) return [{ key: "all", span: 3, item: all }];
+  const ws = by("weekday_saturday");
+  if (ws) return [{ key: "ws", span: 2, item: ws }, { key: "holiday", span: 1, item: by("holiday") }];
+  return GRID_DAYS.map((d) => ({ key: d, span: 1, item: by(d) }));
 }
 
 export function RateCardGrid({ card }: { card: RateCard }) {
-  const cell = (job: RateJob, overtime: boolean, shift: RateShift, day: RateDayKind) =>
-    card.items.find(
-      (i) => inGrid(i) && i.job === job && i.is_overtime === overtime && i.shift === shift && i.day_kind === day,
-    );
-  const rows = GRID_ROWS.filter((r) =>
-    GRID_SHIFTS.some((s) => GRID_DAYS.some((d) => cell(r.job, r.overtime, s, d))),
-  );
+  const cellItems = (job: RateJob, overtime: boolean, shift: RateShift) =>
+    card.items.filter((i) => inGrid(i) && i.job === job && i.is_overtime === overtime && i.shift === shift);
+  const rows = GRID_ROWS.filter((r) => GRID_SHIFTS.some((s) => cellItems(r.job, r.overtime, s).length > 0));
   const others = card.items.filter((i) => !inGrid(i));
 
   if (card.items.length === 0) {
@@ -88,19 +95,20 @@ export function RateCardGrid({ card }: { card: RateCard }) {
                     {r.overtime && <span className="ml-1 text-xs font-medium text-amber-600">残業</span>}
                   </th>
                   {GRID_SHIFTS.flatMap((s) =>
-                    GRID_DAYS.map((d, i) => {
-                      const it = cell(r.job, r.overtime, s, d);
-                      return (
-                        <td
-                          key={`${s}-${d}`}
-                          className={`px-3 py-1.5 text-right font-mono tabular-nums ${i === 0 ? "border-l border-slate-200" : ""} ${
-                            it ? "font-semibold text-slate-900" : "text-slate-300"
-                          }`}
-                        >
-                          {it ? yen(it.amount) : "—"}
-                        </td>
-                      );
-                    }),
+                    segmentsOf(cellItems(r.job, r.overtime, s)).map((seg, i) => (
+                      <td
+                        key={`${s}-${seg.key}`}
+                        colSpan={seg.span}
+                        className={`px-3 py-1.5 font-mono tabular-nums ${seg.span > 1 ? "text-center" : "text-right"} ${
+                          i === 0 ? "border-l border-slate-200" : ""
+                        } ${seg.item ? "font-semibold text-slate-900" : "text-slate-300"}`}
+                      >
+                        {seg.item ? yen(seg.item.amount) : "—"}
+                        {seg.item?.unit === "hour" && (
+                          <span className="ml-0.5 font-sans text-[11px] font-medium text-slate-500">/時</span>
+                        )}
+                      </td>
+                    )),
                   )}
                 </tr>
               ))}
