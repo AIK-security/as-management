@@ -45,6 +45,8 @@ const NAV: { heading: string; items: Item[] }[] = [
       { href: "/masters/sites", label: "現場", match: "/masters/sites", short: "現場" },
       { href: "/masters/guards", label: "隊員", match: "/masters/guards", short: "隊員" },
       { href: "/masters/customers", label: "得意先", match: "/masters/customers", short: "得意" },
+      // 🔴 取引先単価（2026-12-11・西牧さんの依頼）。見られるのは事務・管制・管理者＝全員なので出し分けない
+      { href: "/masters/rates", label: "単価", match: "/masters/rates", short: "単価" },
       { href: "/masters/ng", label: "NG", match: "/masters/ng", short: "NG" },
       { href: "/masters/import", label: "取込", match: "/masters/import", short: "取込" },
     ],

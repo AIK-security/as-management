@@ -13,7 +13,9 @@
 --      中身の行（日勤・平日・交通誘導・通常・人/日）と同じ事実の写しになる（s20 §6 原則1「1事実1か所」）。
 --      一覧の数字は画面で中身の行から引く。その行が無い表（京急の誘導員A・B など）は空で見せる。
 --   ② 書き込みは office・admin。既存の can_edit()（control・admin）は使わない。
---      単価を管理するのは事務（回答⑦）。管制は今は見られない（12/9 決定2）。
+--      単価を管理するのは事務（回答⑦）。
+--   ③ 🔴 2026-12-11：見られる範囲に管制を足した（柴山）。管制は取引先と交渉し、配置も組むため。
+--      書き込みは事務・管理者のまま。担当者（連絡先）も同じ範囲になる。
 --
 -- 🔴 見られる範囲は can_view_rates() の1か所で決める（unit-price-design.md §5 #1）。
 --   社長・管制に広げるときは、この関数の中身を変えるだけでよい。
@@ -31,7 +33,7 @@ create or replace function public.can_view_rates()
   stable
   set search_path = public
 as $$
-  select public.current_app_role() in ('office', 'admin');
+  select public.current_app_role() in ('office', 'admin', 'control');
 $$;
 
 create or replace function public.can_edit_rates()
