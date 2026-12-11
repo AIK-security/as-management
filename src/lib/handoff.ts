@@ -289,7 +289,9 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
       .select("staff_code, guard_no, name, jurisdiction_id")
       .like("name", "応援%")
       .eq("status", "active"),
-    // 時刻の無い休み（会社都合欠勤・有休・振休）。休みは枠に属さないので、隊員の管轄で絞る
+    // 時刻の無い休み（会社都合欠勤・有休・振休）。休みは枠に属さないので、入れた画面の管轄で絞る。
+    // 🔴 2026-12-11 まで隊員の管轄で絞っていた。9/1 のべんり君で神奈川の隊員の内勤が東京で送られていたため、
+    //   「どの管轄の画面で入れたか」（off_jurisdiction_id）に改めた。休みの画面から入れたものは DB が隊員の管轄で埋める
     supabase
       .from("assignments")
       .select("off_kind, guard:guards!inner ( staff_code, guard_no, name, name_kana, jurisdiction_id )")
@@ -300,8 +302,8 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
         NO_TIME_OFFS.map((o) => o.offKind),
       )
       .eq("status", "planned")
-      .eq("guard.jurisdiction_id", jurisdictionId),
-    // 研修（週表の業務外）。会社都合欠勤と同じく隊員の管轄で絞る（2026-11-10）
+      .eq("off_jurisdiction_id", jurisdictionId),
+    // 研修（週表の業務外）。会社都合欠勤と同じく入れた画面の管轄で絞る（2026-11-10・12-11）
     supabase
       .from("assignments")
       .select(
@@ -313,8 +315,8 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
       .eq("kind", "off")
       .eq("off_kind", "training")
       .eq("status", "planned")
-      .eq("guard.jurisdiction_id", jurisdictionId),
-    // 内勤・管制（2026-12-11）。休みと同じく隊員の管轄で絞る。
+      .eq("off_jurisdiction_id", jurisdictionId),
+    // 内勤・管制（2026-12-11）。休みと同じく入れた画面の管轄で絞る。
     // 🔴 一部勤務可（off_work_kind あり）も出す ── 内勤をした事実は変わらない
     supabase
       .from("assignments")
@@ -326,7 +328,7 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
       .eq("kind", "off")
       .in("off_kind", TIMED_OFF_KINDS)
       .eq("status", "planned")
-      .eq("guard.jurisdiction_id", jurisdictionId),
+      .eq("off_jurisdiction_id", jurisdictionId),
   ]);
   if (shiftRes.error) throw new Error(`枠の取得に失敗しました: ${shiftRes.error.message}`);
   if (supportRes.error) throw new Error(`応援の隊員の取得に失敗しました: ${supportRes.error.message}`);

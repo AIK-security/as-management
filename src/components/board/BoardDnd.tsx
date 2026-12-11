@@ -696,7 +696,7 @@ export function BoardDnd({
       const guardId = (active.view as GuardView).guard.id;
       const offKind = over.offKind as OffKind;
       run({ type: "off", guardId, offKind }, () =>
-        placeOffFromBoard({ guardId, workDate, offKind }),
+        placeOffFromBoard({ guardId, workDate, offKind, jurisdictionId }),
       );
       return;
     }
@@ -716,7 +716,7 @@ export function BoardDnd({
         if (offKind === active.offKind) return;
         const guardId = (active.view as GuardView).guard.id;
         run({ type: "offMove", assignmentId, offKind }, () =>
-          placeOffFromBoard({ guardId, workDate, offKind }),
+          placeOffFromBoard({ guardId, workDate, offKind, jurisdictionId }),
         );
         return;
       }

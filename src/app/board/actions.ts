@@ -326,6 +326,8 @@ export async function placeDuty(input: {
   offKind: OffKind;
   /** 🔴 研修のときは必須（2026-11-10）。どの現場で何時から何時まで */
   training?: TrainingInput;
+  /** 🔴 入れた画面（週表）の管轄（2026-12-11）。18列CSV はこの管轄で出す */
+  jurisdictionId: string;
 }): Promise<ActionResult> {
   const supabase = await editorClient();
 
@@ -381,6 +383,7 @@ export async function placeDuty(input: {
     off_kind: input.offKind,
     off_work_kind: null,
     status: "planned",
+    off_jurisdiction_id: input.jurisdictionId,
     ...(trainingCols ?? {}),
     ...(timeCols ?? {}),
   });
@@ -615,6 +618,8 @@ export async function placeOffFromBoard(input: {
   guardId: string;
   workDate: string;
   offKind: OffKind;
+  /** 🔴 入れた配置ボードの管轄（2026-12-11）。18列CSV はこの管轄で出す */
+  jurisdictionId: string;
 }): Promise<ActionResult> {
   const supabase = await editorClient();
 
@@ -654,6 +659,7 @@ export async function placeOffFromBoard(input: {
     workDate: input.workDate,
     offKind: input.offKind,
     offWorkKind: null,
+    jurisdictionId: input.jurisdictionId,
   });
 }
 

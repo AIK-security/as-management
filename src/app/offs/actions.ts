@@ -36,6 +36,11 @@ export async function setOff(input: {
   workDate: string;
   offKind: OffKind | null;
   offWorkKind: OffWorkKind | null;
+  /**
+   * 🔴 入れた画面の管轄（2026-12-11）。18列CSV はこの管轄で出す。
+   *   休みの画面は全管轄を1枚で見るので渡さない → DB が隊員の管轄で埋める
+   */
+  jurisdictionId?: string | null;
 }): Promise<ActionResult> {
   await requireRole("control", "admin");
 
@@ -109,6 +114,7 @@ export async function setOff(input: {
     kind: "off",
     off_kind: input.offKind,
     off_work_kind: input.offWorkKind,
+    off_jurisdiction_id: input.jurisdictionId ?? null,
     ...(last ? dutyTimeColumns(last) : {}),
   });
   if (error) return { ok: false, message: `休みを入れられませんでした：${error.message}` };

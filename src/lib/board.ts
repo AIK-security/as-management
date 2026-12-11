@@ -267,7 +267,7 @@ export async function getBoardData(params: BoardParams = {}): Promise<BoardData>
       .select(
         `id, guard_id, work_date, kind, shift_id, role, job_type, onsite_cancelled, is_long_distance, position,
        off_kind, off_work_kind, lent_to_company_id, external_site_name, status,
-       duty_start_h, duty_start_m, duty_end_h, duty_end_m, duty_break_min,
+       duty_start_h, duty_start_m, duty_end_h, duty_end_m, duty_break_min, off_jurisdiction_id,
        shift:shifts ( work_kind )`,
       )
       .eq("work_date", workDate)
@@ -381,6 +381,8 @@ export async function getBoardData(params: BoardParams = {}): Promise<BoardData>
     duty_end_h: number | null;
     duty_end_m: number | null;
     duty_break_min: number | null;
+    /** 🔴 現場以外の行を入れた画面の管轄（2026-12-11）。休みの箱はこの管轄の分だけ出す */
+    off_jurisdiction_id: string | null;
   })[];
 
   // 🔴 フリガナ順にしておく。プール（未配置）はこの順のまま出る（2026-10-05）
@@ -668,6 +670,9 @@ export async function getBoardData(params: BoardParams = {}): Promise<BoardData>
   for (const a of offAssignments) {
     const guard = guardById.get(a.guard_id);
     if (!guard || !a.off_kind || a.off_work_kind) continue;
+    // 🔴 箱に出すのはこの管轄で入れたものだけ（18列と同じ絞り方・2026-12-11）。
+    //   ほかの管轄で入れた休み・内勤は、下の「非現場」に名前だけ出る（プールからは消える）
+    if (a.off_jurisdiction_id !== jurisdiction.id) continue;
     const box = offBoxes.find((b) => b.offKind === a.off_kind);
     if (!box) continue;
     box.entries.push({

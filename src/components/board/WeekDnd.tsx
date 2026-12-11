@@ -195,11 +195,11 @@ export function WeekDnd({
           guardName: guard.name,
           workDate,
           initial: null,
-          save: (t) => placeDuty({ guardId: guard.id, workDate, offKind, training: t }),
+          save: (t) => placeDuty({ guardId: guard.id, workDate, offKind, training: t, jurisdictionId: data.jurisdiction.id }),
         });
         return;
       }
-      run(() => placeDuty({ guardId: guard.id, workDate, offKind }));
+      run(() => placeDuty({ guardId: guard.id, workDate, offKind, jurisdictionId: data.jurisdiction.id }));
       return;
     }
     // 業務外の欄 → プール（外す）
@@ -216,7 +216,7 @@ export function WeekDnd({
       const move = (t?: TrainingInput) => async () => {
         const r = await removeDuty({ assignmentId });
         if (!r.ok) return r;
-        return placeDuty({ guardId: guard.id, workDate, offKind, training: t });
+        return placeDuty({ guardId: guard.id, workDate, offKind, training: t, jurisdictionId: data.jurisdiction.id });
       };
       // 🔴 研修へ移すときは現場と時刻を聞く。前の研修の現場を初めから選んでおく
       //   （同じ人が同じ現場で研修を続けることが多い。時刻は日によって違いうるので確かめてもらう）
