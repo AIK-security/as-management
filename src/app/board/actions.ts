@@ -30,6 +30,13 @@ import {
 import { findOverlaps, type Span } from "@/lib/overlap";
 import { createClient } from "@/lib/supabase/server";
 import { findSameNameSite } from "@/lib/site-duplicate";
+import {
+  dutyTimeColumns,
+  lastDutyTime,
+  TIMED_OFF_KINDS,
+  validateDutyTime,
+  type DutyTime,
+} from "@/lib/duty-time";
 import { setOff } from "@/app/offs/actions";
 import type { JobCounts, JobType, OffKind, OffWorkKind, WorkKind } from "@/lib/types";
 
@@ -336,6 +343,16 @@ export async function placeDuty(input: {
     if (invalid) return { ok: false, message: invalid };
     trainingCols = trainingColumns(input.training);
   }
+  // 🔴 管制は時刻の既定値をその人の前回から入れる（2026-12-11）。無ければ空＝名札に「時刻？」
+  let timeCols: ReturnType<typeof dutyTimeColumns> | null = null;
+  if (TIMED_OFF_KINDS.includes(input.offKind)) {
+    const last = await lastDutyTime(supabase, {
+      guardId: input.guardId,
+      offKind: input.offKind,
+      beforeDate: input.workDate,
+    });
+    if (last) timeCols = dutyTimeColumns(last);
+  }
 
   const { data: same, error: sErr } = await supabase
     .from("assignments")
@@ -365,6 +382,7 @@ export async function placeDuty(input: {
     off_work_kind: null,
     status: "planned",
     ...(trainingCols ?? {}),
+    ...(timeCols ?? {}),
   });
   if (error) return { ok: false, message: toMessage(error) };
 
@@ -378,34 +396,24 @@ export async function placeDuty(input: {
 // 🔴 研修は18列CSV に「勤務名＝研修をした現場名・時刻＝その現場の上下番時刻」で出す
 //   （確認担当・美土路さん）。時刻は現場ごとに違う（芦花公園 8:00〜17:00、人形町 8:30〜17:30）。
 // ─────────────────────────────────────────────────────────
-export type TrainingInput = {
-  siteId: string;
-  startH: number;
-  startM: number;
-  endH: number;
-  endM: number;
-  breakMin: number;
+export type TrainingInput = DutyTime & {
+  /** 🔴 新任教育は現場が無くてもよい（勤務名は「新任教育」・2026-12-11） */
+  siteId: string | null;
+  /** 新任教育（18列では 104 新任で出す） */
+  isNewHire: boolean;
 };
 
 function validateTraining(t: TrainingInput): string | null {
-  if (!t.siteId) return "研修をした現場を選んでください。";
-  const ok =
-    Number.isInteger(t.startH) && t.startH >= 0 && t.startH <= 29 &&
-    Number.isInteger(t.startM) && t.startM >= 0 && t.startM <= 59 &&
-    Number.isInteger(t.endH) && t.endH >= 0 && t.endH <= 29 &&
-    Number.isInteger(t.endM) && t.endM >= 0 && t.endM <= 59 &&
-    Number.isInteger(t.breakMin) && t.breakMin >= 0;
-  return ok ? null : "研修の時刻を見直してください。";
+  if (!t.siteId && !t.isNewHire) return "研修をした現場を選んでください。";
+  const invalid = validateDutyTime(t);
+  return invalid ? `研修の${invalid}` : null;
 }
 
 function trainingColumns(t: TrainingInput) {
   return {
     duty_site_id: t.siteId,
-    duty_start_h: t.startH,
-    duty_start_m: t.startM,
-    duty_end_h: t.endH,
-    duty_end_m: t.endM,
-    duty_break_min: t.breakMin,
+    ...dutyTimeColumns(t),
+    is_new_hire: t.isNewHire,
   };
 }
 
@@ -429,6 +437,37 @@ export async function setTrainingDetail(input: {
   // 🔴 0件更新は黙って成功にしない（別の画面で外された直後など）
   if (!data || data.length === 0) {
     return { ok: false, message: "研修が見つかりませんでした。画面を読み込み直してください。" };
+  }
+
+  refresh();
+  return { ok: true };
+}
+
+// ─────────────────────────────────────────────────────────
+// 内勤・管制の時刻（2026-12-11）
+//
+// 🔴 べんり君では内勤・管制を「102 内勤」で入れ、時刻を毎回書いている（給与計算で使う・確認担当）。
+//   入れるときは前回の時刻が既定で入る（lastDutyTime）。違えば名札を押してここで直す。
+// ─────────────────────────────────────────────────────────
+export async function setDutyTime(input: {
+  assignmentId: string;
+  time: DutyTime;
+}): Promise<ActionResult> {
+  const supabase = await editorClient();
+  const invalid = validateDutyTime(input.time);
+  if (invalid) return { ok: false, message: invalid };
+
+  const { data, error } = await supabase
+    .from("assignments")
+    .update(dutyTimeColumns(input.time))
+    .eq("id", input.assignmentId)
+    .eq("kind", "off")
+    .in("off_kind", TIMED_OFF_KINDS)
+    .select("id");
+  if (error) return { ok: false, message: toMessage(error) };
+  // 🔴 0件更新は黙って成功にしない（別の画面で外された直後など）
+  if (!data || data.length === 0) {
+    return { ok: false, message: "見つかりませんでした。画面を読み込み直してください。" };
   }
 
   refresh();

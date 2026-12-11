@@ -40,14 +40,16 @@ import {
   placeGuard,
   removeDuty,
   setTrainingDetail,
+  setDutyTime,
   unplaceAssignment,
   type ActionResult,
   type TrainingInput,
 } from "@/app/board/actions";
 import { TrainingDialog, type TrainingDialogTarget } from "@/components/board/TrainingDialog";
+import { DutyTimeDialog, type DutyTimeDialogTarget } from "@/components/board/DutyTimeDialog";
 import type { Guard, OffKind } from "@/lib/types";
 import { callAction } from "@/lib/action-call";
-import { formatWeekDay, groupConsecutive, kanaRow, plateName } from "@/lib/board-format";
+import { formatWeekDay, groupConsecutive, kanaRow, OFF_KIND_LABEL, plateName } from "@/lib/board-format";
 import { PoolPane } from "@/components/board/BoardPanes";
 import { WeekGrid } from "@/components/board/WeekGrid";
 import type { TrainingDetail, WeekBoardData, WeekPlate, WeekPoolGuard } from "@/lib/week-board";
@@ -113,6 +115,8 @@ export function WeekDnd({
   const [error, setError] = useState<{ message: string; details: string[] } | null>(null);
   // 🔴 研修の現場と時刻を聞くダイアログ（2026-11-10）。研修は現場・時刻が無いと18列に出せない
   const [training, setTraining] = useState<TrainingDialogTarget | null>(null);
+  // 🔴 管制の時刻（2026-12-11）。入れたときは前回の時刻が既定で入り、違えば名前を押して直す
+  const [dutyTime, setDutyTimeTarget] = useState<DutyTimeDialogTarget | null>(null);
 
   // 🔴 マウスを少し動かすまでドラッグを始めない。
   //   0 にすると、セルの時刻リンク（日別へ飛ぶ）のクリックがドラッグに食われる。
@@ -250,13 +254,21 @@ export function WeekDnd({
       <div className={`flex min-h-0 min-w-0 flex-1 ${pending ? "opacity-70" : ""}`}>
         <WeekGrid
           data={data}
-          onEditTraining={(t) =>
-            setTraining({
-              guardName: t.guard.name,
-              workDate: t.workDate,
-              initial: t.training,
-              save: (input) => setTrainingDetail({ assignmentId: t.assignmentId, training: input }),
-            })
+          onEditDuty={(t) =>
+            t.offKind === "training"
+              ? setTraining({
+                  guardName: t.guard.name,
+                  workDate: t.workDate,
+                  initial: t.training,
+                  save: (input) => setTrainingDetail({ assignmentId: t.assignmentId, training: input }),
+                })
+              : setDutyTimeTarget({
+                  kindLabel: OFF_KIND_LABEL[t.offKind],
+                  guardName: t.guard.name,
+                  workDate: t.workDate,
+                  initial: t.time,
+                  save: (time) => setDutyTime({ assignmentId: t.assignmentId, time }),
+                })
           }
           baseHrefs={baseHrefs}
           dayHrefs={dayHrefs}
@@ -310,6 +322,7 @@ export function WeekDnd({
       )}
 
       {training && <TrainingDialog target={training} onClose={() => setTraining(null)} />}
+      {dutyTime && <DutyTimeDialog target={dutyTime} onClose={() => setDutyTimeTarget(null)} />}
 
       <DragOverlay dropAnimation={null}>
         {dragging && (

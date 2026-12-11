@@ -51,8 +51,10 @@ export function TrainingDialog({
   const [choices, setChoices] = useState<TrainingSiteChoice[] | null>(null);
   const [query, setQuery] = useState(target.initial?.siteName ?? "");
   const [picked, setPicked] = useState<{ id: string; name: string } | null>(
-    target.initial ? { id: target.initial.siteId, name: target.initial.siteName } : null,
+    target.initial?.siteId ? { id: target.initial.siteId, name: target.initial.siteName } : null,
   );
+  // 🔴 新任教育（2026-12-11）。18列では 104 新任・勤務名「新任教育」で出す。現場は無くてもよい
+  const [isNewHire, setIsNewHire] = useState(target.initial?.isNewHire ?? false);
   const [timeNote, setTimeNote] = useState<string | null>(null);
   const [cursor, setCursor] = useState(0);
   const [startH, setStartH] = useState(target.initial?.startH ?? 8);
@@ -103,11 +105,11 @@ export function TrainingDialog({
   }
 
   async function submit() {
-    if (!picked) return;
+    if (!picked && !isNewHire) return;
     setPending(true);
     setError(null);
     const r = await callAction(() =>
-      target.save({ siteId: picked.id, startH, startM, endH, endM, breakMin }),
+      target.save({ siteId: picked?.id ?? null, isNewHire, startH, startM, endH, endM, breakMin }),
     );
     setPending(false);
     if (!r.ok) {
@@ -117,7 +119,7 @@ export function TrainingDialog({
     onClose();
   }
 
-  const canSubmit = picked !== null && !pending;
+  const canSubmit = (picked !== null || isNewHire) && !pending;
 
   return (
     <div
@@ -151,7 +153,20 @@ export function TrainingDialog({
           </button>
         </div>
 
-        <span className="text-[11px] font-medium text-slate-500">研修をした現場</span>
+        <label className="mb-2 flex cursor-pointer items-center gap-1.5 text-[13px] text-slate-800">
+          <input
+            type="checkbox"
+            checked={isNewHire}
+            onChange={(e) => setIsNewHire(e.target.checked)}
+            className="h-4 w-4 accent-indigo-600"
+          />
+          新任教育
+          <span className="text-[11px] font-medium text-slate-500">（現場は無くてもよい・時刻は要る）</span>
+        </label>
+
+        <span className="text-[11px] font-medium text-slate-500">
+          研修をした現場{isNewHire ? "（任意）" : ""}
+        </span>
         <input
           ref={searchRef}
           value={query}
@@ -176,7 +191,7 @@ export function TrainingDialog({
               setCursor((c) => Math.max(c - 1, 0));
             } else if (e.key === "Enter") {
               e.preventDefault();
-              if (!picked && matches[cursor]) choose(matches[cursor]);
+              if (!picked && matches[cursor] && (q || !isNewHire)) choose(matches[cursor]);
               else if (canSubmit) void submit();
             }
           }}

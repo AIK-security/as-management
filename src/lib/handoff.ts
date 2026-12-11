@@ -26,13 +26,16 @@
 //        時刻は研修をした現場の上下番時刻（確認担当）。勤務名＝現場名・備考＝「研修」（べんり君の今の形のまま）。
 //        🔴 現場が未入力の研修が1件でもあればダウンロードさせない（時刻の無い行を給与側へ渡さない・柴山）
 //      → 2026-12-10：**有休・振休も出す**（下の NO_TIME_OFFS）。確認担当の回答で、有休・内勤も給与計算で使っていると分かった。
-//        🔴 内勤（9月は毎日・延べ197人・時刻は毎回あり）と新任教育は**まだ出していない**。新システムが時刻を持っていないため
+//        ~~内勤と新任教育はまだ出していない~~
+//      → 2026-12-11：**内勤・管制（102 内勤）と新任教育（104 新任）も出す**（下の OFFICE・NEW_HIRE）。
+//        内勤・管制に時刻を持たせ、研修に新任の印を足した。時刻の無い内勤があればダウンロードさせない（研修と同じ）
 //   5. 貸出（AS の隊員を協力会社へ出す）は出さない（べんり君での扱いが未確認）
 //   6. 班名は空、サブは role='sub' のときだけ 1
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/fetch-all";
 import { WORK_KIND_LABEL, compareByKana, toShiftMaxDate } from "@/lib/board-format";
+import { TIMED_OFF_KINDS } from "@/lib/duty-time";
 import type { OffKind, WorkKind } from "@/lib/types";
 
 /**
@@ -64,10 +67,19 @@ export const HANDOFF_HEADER = [
 
 /** 画面で並べる1行（CSV の1行と一対一）。cells が CSV にそのまま出る */
 export type HandoffRow = {
-  /** 休みの行（会社都合欠勤・有休・振休・研修）は枠が無いので null */
+  /** 休みの行（会社都合欠勤・有休・振休・研修・新任・内勤）は枠が無いので null */
   shiftId: string | null;
-  /** 画面で「応援に寄せた」「空き」「会社都合欠勤」「有休」「振休」「研修」を見分けるための印。CSV には出ない */
-  note: "partner" | "vacant" | "absentCompany" | "paidLeave" | "substituteHoliday" | "training" | null;
+  /** 画面で「応援に寄せた」「空き」「会社都合欠勤」「有休」「振休」「研修」「新任」「内勤」を見分けるための印。CSV には出ない */
+  note:
+    | "partner"
+    | "vacant"
+    | "absentCompany"
+    | "paidLeave"
+    | "substituteHoliday"
+    | "training"
+    | "newHire"
+    | "office"
+    | null;
   /** 🔴 この人だけ現着中止（2026-10-08）。画面で「現中」と見せるための印。CSV には出ない */
   onsiteCancelled: boolean;
   cells: string[];
@@ -94,6 +106,8 @@ export type HandoffData = {
   partnerGuardMissing: boolean;
   /** 🔴 現場・時刻が未入力の研修（隊員名）。1件でもあれば出力を止める（2026-11-10） */
   trainingMissing: string[];
+  /** 🔴 時刻が未入力の内勤・管制（隊員名）。1件でもあれば出力を止める（2026-12-11） */
+  officeTimeMissing: string[];
 };
 
 type ShiftRaw = {
@@ -198,6 +212,31 @@ const NO_TIME_OFFS: readonly {
 ];
 
 /**
+ * 🔴 新任教育の行（2026-12-11・9/1 のべんり君で確認）。研修の行に is_new_hire の印があるもの。
+ *   得意先 ㈱And Security（107）× 区分「新任」→ 104。勤務名「新任教育」・時刻あり。
+ *   備考は「8h」の1例しか見ていないので空で出す（時刻から計算できる値でもある）。
+ */
+const NEW_HIRE = {
+  customerStaffCode: "107",
+  customerName: "㈱And Security",
+  kindLabel: "新任",
+  label: "新任教育",
+} as const;
+
+/**
+ * 🔴 内勤の行（2026-12-11・9/1 のべんり君で確認）。
+ *   得意先 ㈱And Security（107）× 区分「内勤」→ 102。勤務名「内勤」・時刻は人ごと・備考は空。
+ *   新システムの「管制」（昼の管制）も 102 内勤で出す ── べんり君に昼の管制を入れる番号は 102 しか無い（12/10 決定5）。
+ *   夜勤管制（106）は AS の現場の枠なので、ここではなく枠の行で出る。
+ */
+const OFFICE = {
+  customerStaffCode: "107",
+  customerName: "㈱And Security",
+  kindLabel: "内勤",
+  label: "内勤",
+} as const;
+
+/**
  * 🔴 研修の行（2026-11-10・確認担当がべんり君で作っている形）。
  *   得意先は ㈱And Security（担当コード 107）、勤務は区分「教育」。
  *   勤務名（4列目）＝研修をした現場名、時刻＝その現場の上下番時刻、備考（予定コメント）＝「研修」。
@@ -225,7 +264,7 @@ export function toHandoffCsv(rows: readonly HandoffRow[]): string {
 export async function getHandoffData(workDate: string, jurisdictionId: string): Promise<HandoffData> {
   const supabase = await createClient();
 
-  const [shiftRes, supportRes, absentRes, trainingRes] = await Promise.all([
+  const [shiftRes, supportRes, absentRes, trainingRes, officeRes] = await Promise.all([
     supabase
       .from("shifts")
       .select(
@@ -266,7 +305,7 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
     supabase
       .from("assignments")
       .select(
-        `duty_start_h, duty_start_m, duty_end_h, duty_end_m, duty_break_min,
+        `duty_start_h, duty_start_m, duty_end_h, duty_end_m, duty_break_min, is_new_hire,
          duty_site:sites ( name ),
          guard:guards!inner ( staff_code, guard_no, name, name_kana, jurisdiction_id )`,
       )
@@ -275,11 +314,25 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
       .eq("off_kind", "training")
       .eq("status", "planned")
       .eq("guard.jurisdiction_id", jurisdictionId),
+    // 内勤・管制（2026-12-11）。休みと同じく隊員の管轄で絞る。
+    // 🔴 一部勤務可（off_work_kind あり）も出す ── 内勤をした事実は変わらない
+    supabase
+      .from("assignments")
+      .select(
+        `duty_start_h, duty_start_m, duty_end_h, duty_end_m, duty_break_min,
+         guard:guards!inner ( staff_code, guard_no, name, name_kana, jurisdiction_id )`,
+      )
+      .eq("work_date", workDate)
+      .eq("kind", "off")
+      .in("off_kind", TIMED_OFF_KINDS)
+      .eq("status", "planned")
+      .eq("guard.jurisdiction_id", jurisdictionId),
   ]);
   if (shiftRes.error) throw new Error(`枠の取得に失敗しました: ${shiftRes.error.message}`);
   if (supportRes.error) throw new Error(`応援の隊員の取得に失敗しました: ${supportRes.error.message}`);
   if (absentRes.error) throw new Error(`休み（会社都合欠勤・有休・振休）の取得に失敗しました: ${absentRes.error.message}`);
   if (trainingRes.error) throw new Error(`研修の取得に失敗しました: ${trainingRes.error.message}`);
+  if (officeRes.error) throw new Error(`内勤・管制の取得に失敗しました: ${officeRes.error.message}`);
 
   const allShifts = (shiftRes.data ?? []) as unknown as ShiftRaw[];
   // 🔴 中止（前日・当日朝）は出さない。べんり君では消している（決定2・2026-10-08 訂正）。
@@ -317,6 +370,7 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
     duty_end_h: number | null;
     duty_end_m: number | null;
     duty_break_min: number | null;
+    is_new_hire: boolean;
     duty_site: { name: string } | null;
     guard: { staff_code: string | null; guard_no: string | null; name: string; name_kana: string | null };
   };
@@ -325,11 +379,25 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
     compareByKana(a.guard, b.guard),
   );
 
+  type OfficeRaw = {
+    duty_start_h: number | null;
+    duty_start_m: number | null;
+    duty_end_h: number | null;
+    duty_end_m: number | null;
+    duty_break_min: number | null;
+    guard: { staff_code: string | null; guard_no: string | null; name: string; name_kana: string | null };
+  };
+  // フリガナ順（ほかの休みと同じ並び）
+  const offices = ((officeRes.data ?? []) as unknown as OfficeRaw[]).sort((a, b) =>
+    compareByKana(a.guard, b.guard),
+  );
+
   const customerCodes = [
     ...new Set([
       ...shifts.map((s) => s.site?.customer?.staff_code).filter((c): c is string => !!c),
       ...(absents.length > 0 ? [ABSENT_COMPANY.customerStaffCode] : []),
       ...(trainings.length > 0 ? [TRAINING.customerStaffCode] : []),
+      ...(offices.length > 0 ? [OFFICE.customerStaffCode] : []),
     ]),
   ];
   const dutyRes =
@@ -511,31 +579,37 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
 
   // ── 研修（2026-11-10）── 会社都合欠勤の後ろに置く ──────────────
   const trainingMissing: string[] = [];
-  if (trainings.length > 0) {
-    const duty = dutyByKey.get(`${TRAINING.customerStaffCode}:${TRAINING.kindLabel}`);
-    if (!duty) {
-      missing.push({
-        siteName: TRAINING.label,
-        customerName: TRAINING.customerName,
-        kindLabel: TRAINING.kindLabel,
-      });
+  // 🔴 番号が引けないことは区分ごとに1回だけ言う（研修・新任）
+  const missingDuty = new Set<string>();
+  const dutyOf = (k: { customerStaffCode: string; customerName: string; kindLabel: string; label: string }) => {
+    const duty = dutyByKey.get(`${k.customerStaffCode}:${k.kindLabel}`);
+    if (!duty && !missingDuty.has(k.kindLabel)) {
+      missingDuty.add(k.kindLabel);
+      missing.push({ siteName: k.label, customerName: k.customerName, kindLabel: k.kindLabel });
     }
+    return duty;
+  };
+  if (trainings.length > 0) {
     for (const t of trainings) {
       const g = t.guard;
+      // 🔴 新任教育は現場が無くてもよい（勤務名は「新任教育」・2026-12-11）。時刻は要る
+      const newHire = t.is_new_hire;
       // 🔴 現場・時刻が無い研修は出さずに名前を集める（出力を止める）
-      if (!t.duty_site || t.duty_start_h === null || t.duty_end_h === null) {
+      if ((!t.duty_site && !newHire) || t.duty_start_h === null || t.duty_end_h === null) {
         trainingMissing.push(g.name);
         continue;
       }
+      const duty = dutyOf(newHire ? NEW_HIRE : TRAINING);
       rows.push({
         shiftId: null,
-        note: "training",
+        note: newHire ? "newHire" : "training",
         onsiteCancelled: false,
         cells: [
           date,
           duty?.sm_site_code ?? "",
           duty?.guard_target_no ?? "",
-          t.duty_site.name, // 勤務名＝研修をした現場名（べんり君の今の形）
+          // 勤務名＝研修をした現場名（べんり君の今の形）／新任は「新任教育」
+          newHire ? NEW_HIRE.label : (t.duty_site?.name ?? ""),
           "",
           String(t.duty_start_h),
           String(t.duty_start_m ?? 0),
@@ -545,7 +619,46 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
           g.staff_code ?? "",
           g.guard_no ?? "",
           g.name,
-          TRAINING.label, // べんり君の「備考」＝予定コメント
+          newHire ? "" : TRAINING.label, // べんり君の「備考」＝予定コメント
+          "0",
+          "0",
+          "0",
+          "",
+        ],
+      });
+    }
+  }
+
+  // ── 内勤・管制（2026-12-11）── 研修の後ろに置く ──────────────
+  const officeTimeMissing: string[] = [];
+  if (offices.length > 0) {
+    const duty = dutyOf(OFFICE);
+    for (const o of offices) {
+      const g = o.guard;
+      // 🔴 時刻の無い内勤は出さずに名前を集める（出力を止める）
+      if (o.duty_start_h === null || o.duty_end_h === null) {
+        officeTimeMissing.push(g.name);
+        continue;
+      }
+      rows.push({
+        shiftId: null,
+        note: "office",
+        onsiteCancelled: false,
+        cells: [
+          date,
+          duty?.sm_site_code ?? "",
+          duty?.guard_target_no ?? "",
+          OFFICE.label,
+          "",
+          String(o.duty_start_h),
+          String(o.duty_start_m ?? 0),
+          String(o.duty_end_h),
+          String(o.duty_end_m ?? 0),
+          String(o.duty_break_min ?? 0),
+          g.staff_code ?? "",
+          g.guard_no ?? "",
+          g.name,
+          "", // 備考は空（9/1 のべんり君）
           "0",
           "0",
           "0",
@@ -563,5 +676,6 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
     missing,
     partnerGuardMissing,
     trainingMissing,
+    officeTimeMissing,
   };
 }

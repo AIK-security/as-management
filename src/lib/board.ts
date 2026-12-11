@@ -28,6 +28,7 @@ import {
   jobShortages,
 } from "@/lib/board-format";
 import { findOverlaps } from "@/lib/overlap";
+import { dutyTimeOf, TIMED_OFF_KINDS } from "@/lib/duty-time";
 import type {
   Assignment,
   BoardGroup,
@@ -266,6 +267,7 @@ export async function getBoardData(params: BoardParams = {}): Promise<BoardData>
       .select(
         `id, guard_id, work_date, kind, shift_id, role, job_type, onsite_cancelled, is_long_distance, position,
        off_kind, off_work_kind, lent_to_company_id, external_site_name, status,
+       duty_start_h, duty_start_m, duty_end_h, duty_end_m, duty_break_min,
        shift:shifts ( work_kind )`,
       )
       .eq("work_date", workDate)
@@ -373,6 +375,12 @@ export async function getBoardData(params: BoardParams = {}): Promise<BoardData>
   //   別の管轄の枠も含むため、shifts（この管轄だけ）からは引けない
   const allAssignments = (assignRes.data ?? []) as unknown as (Assignment & {
     shift: { work_kind: WorkKind } | null;
+    // 🔴 内勤の時刻（2026-12-11）。休みの箱の名札に「9-18」と出す
+    duty_start_h: number | null;
+    duty_start_m: number | null;
+    duty_end_h: number | null;
+    duty_end_m: number | null;
+    duty_break_min: number | null;
   })[];
 
   // 🔴 フリガナ順にしておく。プール（未配置）はこの順のまま出る（2026-10-05）
@@ -662,7 +670,11 @@ export async function getBoardData(params: BoardParams = {}): Promise<BoardData>
     if (!guard || !a.off_kind || a.off_work_kind) continue;
     const box = offBoxes.find((b) => b.offKind === a.off_kind);
     if (!box) continue;
-    box.entries.push({ assignmentId: a.id, view: toPoolView(guard) });
+    box.entries.push({
+      assignmentId: a.id,
+      view: toPoolView(guard),
+      time: TIMED_OFF_KINDS.includes(a.off_kind) ? dutyTimeOf(a) : null,
+    });
     inBox.add(a.id);
   }
   for (const b of offBoxes) b.entries.sort((x, y) => compareByKana(x.view.guard, y.view.guard));

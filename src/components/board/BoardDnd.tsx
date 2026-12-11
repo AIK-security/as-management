@@ -38,6 +38,12 @@ import {
 import { Plate, PoolPlate, DraggablePoolPlate } from "@/components/board/Plate";
 import { ShiftRowCard } from "@/components/board/ShiftRowCard";
 import { ShiftEditDialog } from "@/components/board/ShiftEditDialog";
+import {
+  DUTY_TIME_MISSING_PLATE,
+  DutyTimeDialog,
+  DutyTimeNote,
+  type DutyTimeDialogTarget,
+} from "@/components/board/DutyTimeDialog";
 import { ReorderSitesDialog } from "@/components/board/ReorderSitesDialog";
 import { PoolPane } from "@/components/board/BoardPanes";
 import { PaneHeading } from "@/components/board/PaneHeading";
@@ -54,6 +60,7 @@ import {
   unplaceAssignment,
   placeOffFromBoard,
   removeOffFromBoard,
+  setDutyTime,
   type ActionResult,
 } from "@/app/board/actions";
 import type {
@@ -66,6 +73,7 @@ import type {
   ShiftRow,
 } from "@/lib/types";
 import { compareByKana, groupConsecutive, kanaRow } from "@/lib/board-format";
+import { TIMED_OFF_KINDS } from "@/lib/duty-time";
 import { callAction } from "@/lib/action-call";
 
 // ─────────────────────────────────────────────────────────
@@ -123,7 +131,7 @@ function reduce(state: BoardState, move: Move): BoardState {
         pool: state.pool.filter((v) => v.guard.id !== move.guardId),
         offBoxes: state.offBoxes.map((b) =>
           b.offKind === move.offKind
-            ? { ...b, entries: [...b.entries, { assignmentId: `optimistic:off:${move.guardId}`, view }] }
+            ? { ...b, entries: [...b.entries, { assignmentId: `optimistic:off:${move.guardId}`, view, time: null }] }
             : b,
         ),
       };
@@ -364,7 +372,15 @@ const boardCollision: CollisionDetection = (args) => {
   return box ? [box] : hits;
 };
 
-function OffBoxDropArea({ box, editable }: { box: OffBox; editable: boolean }) {
+function OffBoxDropArea({
+  box,
+  editable,
+  onEditTime,
+}: {
+  box: OffBox;
+  editable: boolean;
+  onEditTime: (entry: OffBox["entries"][number], offKind: OffKind) => void;
+}) {
   const { setNodeRef, isOver } = useDroppable({
     id: `${OFF_BOX_PREFIX}${box.offKind}`,
     data: { type: "offBox", offKind: box.offKind },
@@ -388,23 +404,36 @@ function OffBoxDropArea({ box, editable }: { box: OffBox; editable: boolean }) {
       </div>
       <div className="mt-0.5 flex flex-wrap gap-1">
         {box.entries.map((e) => (
-          <OffBoxEntry key={e.assignmentId} entry={e} offKind={box.offKind} editable={editable} />
+          <OffBoxEntry
+            key={e.assignmentId}
+            entry={e}
+            offKind={box.offKind}
+            editable={editable}
+            onEditTime={onEditTime}
+          />
         ))}
       </div>
     </div>
   );
 }
 
-/** 箱の中の1名。🔴 プールへ戻すと外れる（盤面の名札をプールへ戻すのと同じ手つき・11/30 柴山） */
+/**
+ * 箱の中の1名。🔴 プールへ戻すと外れる（盤面の名札をプールへ戻すのと同じ手つき・11/30 柴山）。
+ * 🔴 内勤は時刻を添え、押すと時刻を直せる（2026-12-11）。ドラッグは 4px 動かしてから始まるので、押すのとは混ざらない
+ */
 function OffBoxEntry({
   entry,
   offKind,
   editable,
+  onEditTime,
 }: {
   entry: OffBox["entries"][number];
   offKind: OffKind;
   editable: boolean;
+  onEditTime: (entry: OffBox["entries"][number], offKind: OffKind) => void;
 }) {
+  const timed = TIMED_OFF_KINDS.includes(offKind);
+  const optimistic = entry.assignmentId.startsWith("optimistic:");
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `offentry:${entry.assignmentId}`,
     data: { type: "offEntry", assignmentId: entry.assignmentId, offKind, view: entry.view },
@@ -416,15 +445,22 @@ function OffBoxEntry({
       ref={setNodeRef}
       {...listeners}
       {...attributes}
-      title={entry.view.guard.name}
+      onClick={timed && editable && !optimistic ? () => onEditTime(entry, offKind) : undefined}
+      title={
+        timed && editable
+          ? `${entry.view.guard.name}（押すと時刻を直せます。プールへ戻すと外れます）`
+          : entry.view.guard.name
+      }
       className={[
-        "touch-none rounded border border-slate-300 bg-white px-1 text-[12px] leading-5 text-slate-700",
+        "touch-none rounded border px-1 text-[12px] leading-5",
+        timed && !optimistic && !entry.time ? DUTY_TIME_MISSING_PLATE : "border-slate-300 bg-white text-slate-700",
         "transition-all duration-150 ease-in-out",
         editable ? "cursor-grab hover:bg-slate-100" : "",
         isDragging ? "opacity-30" : "",
       ].join(" ")}
     >
       {entry.view.guard.short_name}
+      {timed && !optimistic && <DutyTimeNote time={entry.time} />}
     </span>
   );
 }
@@ -604,6 +640,18 @@ export function BoardDnd({
   // 🔴 rows は props（サーバの値）から引く。楽観 state ではないので、
   //   保存後に refresh() が走れば正しい値で開き直る。
   const editingShift = editingShiftId ? rows.find((r) => r.shift.id === editingShiftId) : null;
+  // 🔴 内勤の時刻を直すダイアログ（2026-12-11）。保存すると refresh() で箱が描き直される
+  const [editingTime, setEditingTime] = useState<DutyTimeDialogTarget | null>(null);
+  function openTimeEditor(entry: OffBox["entries"][number], offKind: OffKind) {
+    const box = state.offBoxes.find((b) => b.offKind === offKind);
+    setEditingTime({
+      kindLabel: box?.label ?? "",
+      guardName: entry.view.guard.name,
+      workDate,
+      initial: entry.time,
+      save: (time) => setDutyTime({ assignmentId: entry.assignmentId, time }),
+    });
+  }
 
   // 🔴 マウスを少し動かすまでドラッグを始めない。
   //   0 にすると確定バッジのクリックがドラッグとして食われる。
@@ -1036,7 +1084,7 @@ export function BoardDnd({
             {/* ── 休みの箱（2026-11-30）。プールから引っぱって入れる＝終日。プールへ戻すと外れる ── */}
             <div className="grid grid-cols-3 gap-2 px-3 pb-2">
               {state.offBoxes.map((b) => (
-                <OffBoxDropArea key={b.offKind} box={b} editable={editable} />
+                <OffBoxDropArea key={b.offKind} box={b} editable={editable} onEditTime={openTimeEditor} />
               ))}
             </div>
 
@@ -1185,6 +1233,7 @@ export function BoardDnd({
           onClose={() => setEditingShiftId(null)}
         />
       )}
+      {editingTime && <DutyTimeDialog target={editingTime} onClose={() => setEditingTime(null)} />}
     </DndContext>
   );
 }

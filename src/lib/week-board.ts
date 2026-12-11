@@ -35,6 +35,7 @@ import {
   type BoardShiftGroup,
 } from "@/lib/board-format";
 import { findOverlaps } from "@/lib/overlap";
+import { dutyTimeOf, TIMED_OFF_KINDS, type DutyTime } from "@/lib/duty-time";
 import type {
   Assignment,
   AssignmentRole,
@@ -109,20 +110,25 @@ export type WeekOffRow = {
   /**
    * guards・assignmentIds・training は同じ並び。assignmentIds は週表から外すときに使う。
    * 🔴 training は研修の行だけが持つ（2026-11-10）。現場が未入力なら null
+   * 🔴 times は内勤・管制の行だけが持つ（2026-12-11）。時刻が未入力なら null
    */
   cells: {
     date: string;
     guards: Guard[];
     assignmentIds: string[];
     training: (TrainingDetail | null)[];
+    times: (DutyTime | null)[];
   }[];
 };
 
 /** 研修をした現場と時刻（2026-11-10）。18列CSV の勤務名・時刻になる */
 export type TrainingDetail = {
-  siteId: string;
+  /** 🔴 新任教育は現場が無くてもよい（2026-12-11）。そのとき null・名前は空 */
+  siteId: string | null;
   siteName: string;
   siteShortName: string;
+  /** 新任教育（18列では 104 新任・勤務名「新任教育」） */
+  isNewHire: boolean;
   startH: number;
   startM: number;
   endH: number;
@@ -188,6 +194,7 @@ type AssignmentWithSpan = Assignment & {
   duty_end_h: number | null;
   duty_end_m: number | null;
   duty_break_min: number | null;
+  is_new_hire: boolean;
   /**
    * 研修をした現場（多対一の埋め込み＝実際は1件のオブジェクト）。
    * 🔴 生成型が無いため supabase-js は配列と推論する。ここで嘘の型を付けず、trainingOf で読む
@@ -266,7 +273,7 @@ export async function getWeekBoardData(params: WeekBoardParams = {}): Promise<We
             `id, guard_id, work_date, kind, shift_id, role, job_type, onsite_cancelled, is_long_distance, position,
            off_kind, off_work_kind, lent_to_company_id, external_site_name, status,
            planned_start_at, planned_end_at,
-           duty_site_id, duty_start_h, duty_start_m, duty_end_h, duty_end_m, duty_break_min,
+           duty_site_id, duty_start_h, duty_start_m, duty_end_h, duty_end_m, duty_break_min, is_new_hire,
            duty_site:sites ( name, short_name )`,
           )
           // 🔴 前後1日を含める。夜勤は work_date が**開始日**なので、
@@ -448,7 +455,10 @@ export async function getWeekBoardData(params: WeekBoardParams = {}): Promise<We
     offKind: OffKind;
     label: string;
     allDay: boolean;
-    byDate: Map<string, { guard: Guard; assignmentId: string; training: TrainingDetail | null }[]>;
+    byDate: Map<
+      string,
+      { guard: Guard; assignmentId: string; training: TrainingDetail | null; time: DutyTime | null }[]
+    >;
   };
   const offMap = new Map<string, OffEntryRow>();
   for (const a of assignments) {
@@ -466,7 +476,12 @@ export async function getWeekBoardData(params: WeekBoardParams = {}): Promise<We
         byDate: new Map(),
       };
     const list = entry.byDate.get(a.work_date) ?? [];
-    list.push({ guard, assignmentId: a.id, training: trainingOf(a) });
+    list.push({
+      guard,
+      assignmentId: a.id,
+      training: trainingOf(a),
+      time: TIMED_OFF_KINDS.includes(a.off_kind) ? dutyTimeOf(a) : null,
+    });
     entry.byDate.set(a.work_date, list);
     offMap.set(key, entry);
   }
@@ -494,6 +509,7 @@ export async function getWeekBoardData(params: WeekBoardParams = {}): Promise<We
           guards: list.map((x) => x.guard),
           assignmentIds: list.map((x) => x.assignmentId),
           training: list.map((x) => x.training),
+          times: list.map((x) => x.time),
         };
       }),
     }))
@@ -596,21 +612,25 @@ function emptyWeek(
   };
 }
 
-/** 研修の行から現場と時刻を取り出す。未入力（2026-11-10 より前に入れた研修など）は null */
+/**
+ * 研修の行から現場と時刻を取り出す。未入力（2026-11-10 より前に入れた研修など）は null。
+ * 🔴 新任教育は現場が無くても時刻があればよい（2026-12-11）
+ */
 function trainingOf(a: AssignmentWithSpan): TrainingDetail | null {
   if (
     a.off_kind !== "training" ||
-    !a.duty_site_id ||
+    (!a.duty_site_id && !a.is_new_hire) ||
     a.duty_start_h === null ||
     a.duty_end_h === null
   ) {
     return null;
   }
-  const site = a.duty_site as { name: string; short_name: string } | null;
+  const site = a.duty_site_id ? (a.duty_site as { name: string; short_name: string } | null) : null;
   return {
     siteId: a.duty_site_id,
     siteName: site?.name ?? "",
     siteShortName: site?.short_name || site?.name || "",
+    isNewHire: a.is_new_hire,
     startH: a.duty_start_h,
     startM: a.duty_start_m ?? 0,
     endH: a.duty_end_h,

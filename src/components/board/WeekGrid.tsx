@@ -42,6 +42,8 @@ import type {
   WeekPlate,
 } from "@/lib/week-board";
 import type { Guard, OffKind } from "@/lib/types";
+import { DUTY_TIME_MISSING_PLATE, DutyTimeNote } from "@/components/board/DutyTimeDialog";
+import { TIMED_OFF_KINDS, type DutyTime } from "@/lib/duty-time";
 
 /**
  * A表の書式に合わせた丸囲み数字（①②③…）。
@@ -227,11 +229,11 @@ export function WeekGrid({
   dayHrefs,
   editable,
   printHeading,
-  onEditTraining,
+  onEditDuty,
 }: {
   data: WeekBoardData;
-  /** 研修の名前を押したとき（現場・時刻を直す ─ 2026-11-10） */
-  onEditTraining?: (t: EditTrainingTarget) => void;
+  /** 研修・管制の名前を押したとき（研修は現場・時刻、管制は時刻を直す ─ 2026-11-10・12-11） */
+  onEditDuty?: (t: EditDutyTarget) => void;
   /** 紙にだけ出す見出し（画面には出ない） */
   printHeading: { title: string; asOf: string };
   /** 列ヘッダのクリック＝基準日の移動（§7-2-4） */
@@ -398,7 +400,7 @@ export function WeekGrid({
                         key={c.date}
                         offKind={row.offKind}
                         cell={c}
-                        onEditTraining={onEditTraining}
+                        onEditDuty={onEditDuty}
                       />
                     ) : (
                     <td
@@ -416,6 +418,10 @@ export function WeekGrid({
                           >
                             {plateName(g)}
                             {row.offKind === "training" && <TrainingNote training={c.training[i]} />}
+                            {/* 🔴 内勤の時刻（2026-12-11）。直すのは配置ボードの内勤の箱 */}
+                            {row.allDay && TIMED_OFF_KINDS.includes(row.offKind) && (
+                              <DutyTimeNote time={c.times[i]} />
+                            )}
                           </div>
                         ))
                       )}
@@ -461,22 +467,25 @@ export function WeekGrid({
 // ─────────────────────────────────────────────────────────
 // 業務外の欄（研修・健康診断・管制）のマス。ここが落とし先（2026-10-08）
 // ─────────────────────────────────────────────────────────
-/** 研修の名前を押したときに渡すもの */
-export type EditTrainingTarget = {
+/** 研修・管制の名前を押したときに渡すもの */
+export type EditDutyTarget = {
   assignmentId: string;
   guard: Guard;
   workDate: string;
+  offKind: OffKind;
   training: TrainingDetail | null;
+  /** 管制の時刻（2026-12-11）。研修・健康診断は null */
+  time: DutyTime | null;
 };
 
 function DutyCell({
   offKind,
   cell,
-  onEditTraining,
+  onEditDuty,
 }: {
   offKind: OffKind;
   cell: WeekOffRow["cells"][number];
-  onEditTraining?: (t: EditTrainingTarget) => void;
+  onEditDuty?: (t: EditDutyTarget) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `duty-${offKind}-${cell.date}`,
@@ -503,7 +512,8 @@ function DutyCell({
             offKind={offKind}
             workDate={cell.date}
             training={cell.training[i]}
-            onEditTraining={onEditTraining}
+            time={cell.times[i]}
+            onEditDuty={onEditDuty}
           />
         ))
       )}
@@ -518,20 +528,24 @@ function DutyName({
   offKind,
   workDate,
   training,
-  onEditTraining,
+  time,
+  onEditDuty,
 }: {
   guard: Guard;
   assignmentId: string;
   offKind: OffKind;
   workDate: string;
   training: TrainingDetail | null;
-  onEditTraining?: (t: EditTrainingTarget) => void;
+  time: DutyTime | null;
+  onEditDuty?: (t: EditDutyTarget) => void;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `duty-plate-${assignmentId}`,
     data: { type: "dutyPlate", assignmentId, guard, offKind, date: workDate, training },
   });
   const isTraining = offKind === "training";
+  // 🔴 管制は時刻を持つ（2026-12-11）。押すと時刻を直せる
+  const isTimed = TIMED_OFF_KINDS.includes(offKind);
   return (
     <div
       ref={setNodeRef}
@@ -539,22 +553,27 @@ function DutyName({
       {...attributes}
       // 🔴 押す＝直す。ドラッグは 4px 動かしてから始まる（WeekDnd の PointerSensor）ので、押すのとは混ざらない
       onClick={
-        isTraining && onEditTraining
-          ? () => onEditTraining({ assignmentId, guard, workDate, training })
+        (isTraining || isTimed) && onEditDuty
+          ? () => onEditDuty({ assignmentId, guard, workDate, offKind, training, time })
           : undefined
       }
       title={
         isTraining
           ? `${guard.name}（押すと研修の現場・時刻を直せます。プールへ戻すと外れます）`
-          : `${guard.name}（プールへ戻すと外れます）`
+          : isTimed
+            ? `${guard.name}（押すと時刻を直せます。プールへ戻すと外れます）`
+            : `${guard.name}（プールへ戻すと外れます）`
       }
       className={[
-        "cursor-grab break-all rounded px-1 leading-tight text-slate-700 active:cursor-grabbing hover:bg-slate-100",
+        "cursor-grab break-all rounded px-1 leading-tight active:cursor-grabbing hover:bg-slate-100",
+        // 🔴 時刻が未入力の管制は名札ごと赤くする（2026-12-11）
+        isTimed && !time ? `border ${DUTY_TIME_MISSING_PLATE}` : "text-slate-700",
         isDragging ? "opacity-30" : "",
       ].join(" ")}
     >
       {plateName(guard)}
       {isTraining && <TrainingNote training={training} />}
+      {isTimed && <DutyTimeNote time={time} />}
     </div>
   );
 }
@@ -570,7 +589,12 @@ function TrainingNote({ training }: { training: TrainingDetail | null }) {
     );
   }
   return (
-    <span className="block truncate text-[11px] font-medium text-slate-500" title={training.siteName}>
+    <span
+      className="block truncate text-[11px] font-medium text-slate-500"
+      title={training.isNewHire ? "新任教育" : training.siteName}
+    >
+      {/* 🔴 新任教育は現場が無いことがある（2026-12-11）。印を先に出す */}
+      {training.isNewHire && <span className="mr-1 font-semibold text-indigo-600">新任</span>}
       {training.siteShortName}
       <span className="ml-1 font-mono tabular-nums">
         {formatTime(training.startH, training.startM)}

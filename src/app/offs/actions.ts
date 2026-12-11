@@ -18,6 +18,7 @@ import { refresh } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { DUTY_OFF_KINDS, OFF_KIND_LABEL } from "@/lib/board-format";
+import { dutyTimeColumns, lastDutyTime, TIMED_OFF_KINDS } from "@/lib/duty-time";
 import type { OffKind, OffWorkKind } from "@/lib/types";
 
 export type ActionResult = { ok: true } | { ok: false; message: string };
@@ -92,12 +93,23 @@ export async function setOff(input: {
     if (error) return { ok: false, message: `休みを置き換えられませんでした：${error.message}` };
   }
 
+  // 🔴 内勤は時刻の既定値をその人の前回から入れる（2026-12-11）。無ければ空＝名札に「時刻？」。
+  //   置き換えで消した同じ日の行は見ない（beforeDate は前日まで）
+  const last = TIMED_OFF_KINDS.includes(input.offKind)
+    ? await lastDutyTime(supabase, {
+        guardId: input.guardId,
+        offKind: input.offKind,
+        beforeDate: input.workDate,
+      })
+    : null;
+
   const { error } = await supabase.from("assignments").insert({
     guard_id: input.guardId,
     work_date: input.workDate,
     kind: "off",
     off_kind: input.offKind,
     off_work_kind: input.offWorkKind,
+    ...(last ? dutyTimeColumns(last) : {}),
   });
   if (error) return { ok: false, message: `休みを入れられませんでした：${error.message}` };
 

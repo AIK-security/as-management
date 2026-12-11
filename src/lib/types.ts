@@ -7,6 +7,8 @@
 //   こう分けておくと、「この値は DB にあるのか、計算して作ったのか」が
 //   型を見た瞬間に分かる（3か月後の自分のため・設計原則3）。
 
+import type { DutyTime } from "@/lib/duty-time";
+
 // ─────────────────────────────────────────────────────────
 // DB 行（snake_case）
 // ─────────────────────────────────────────────────────────
@@ -237,7 +239,8 @@ export type GuardView = {
 export type OffBox = {
   offKind: OffKind;
   label: string;
-  entries: { assignmentId: string; view: GuardView }[];
+  /** 🔴 time は内勤だけが持つ（2026-12-11）。未入力・ほかの箱は null */
+  entries: { assignmentId: string; view: GuardView; time: DutyTime | null }[];
 };
 
 /** 配置ボードの1行（現場 × 枠） */

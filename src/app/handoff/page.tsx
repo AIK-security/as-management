@@ -64,6 +64,8 @@ export default async function HandoffPage({
         ? "協力会社の隊員を寄せる「応援」の隊員が、隊員マスタに見つかりません"
         : data.trainingMissing.length > 0
           ? `現場・時刻が入っていない研修が ${data.trainingMissing.length} 名あります`
+        : data.officeTimeMissing.length > 0
+          ? `時刻が入っていない内勤・管制が ${data.officeTimeMissing.length} 名あります`
         : data.rows.length === 0
           ? "確定した枠がありません"
           : null;
@@ -80,6 +82,8 @@ export default async function HandoffPage({
   const trainingCount = data.rows.filter((r) => r.note === "training").length;
   const paidLeaveCount = data.rows.filter((r) => r.note === "paidLeave").length;
   const substituteHolidayCount = data.rows.filter((r) => r.note === "substituteHoliday").length;
+  const newHireCount = data.rows.filter((r) => r.note === "newHire").length;
+  const officeCount = data.rows.filter((r) => r.note === "office").length;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -207,7 +211,25 @@ export default async function HandoffPage({
           </section>
         )}
 
-        {(partnerCount > 0 || vacantCount > 0 || onsiteCancelCount > 0 || absentCompanyCount > 0 || paidLeaveCount > 0 || substituteHolidayCount > 0 || trainingCount > 0) && (
+        {data.officeTimeMissing.length > 0 && (
+          <section className="rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-[13px] leading-snug text-rose-800">
+            <p className="font-semibold">
+              時刻が入っていない内勤・管制が {data.officeTimeMissing.length} 名あります。時刻が無いと勤怠・給与が計算できないため、ダウンロードできません。
+            </p>
+            <p className="t-meta mt-0.5 text-rose-700">
+              内勤は配置ボードの「内勤」の箱、管制は週表（A表）の業務外「管制」で、名前を押すと時刻を入れられます：
+              {data.officeTimeMissing.join("、")}
+            </p>
+            <Link
+              href={`/board?${new URLSearchParams({ date: workDate, j: jurisdiction.code }).toString()}`}
+              className="mt-1 inline-block rounded-md border border-rose-300 bg-white px-2 py-0.5 text-[12px] font-medium text-rose-800 transition-all duration-150 ease-in-out hover:bg-rose-100"
+            >
+              この日の配置ボードを開く
+            </Link>
+          </section>
+        )}
+
+        {(partnerCount > 0 || vacantCount > 0 || onsiteCancelCount > 0 || absentCompanyCount > 0 || paidLeaveCount > 0 || substituteHolidayCount > 0 || trainingCount > 0 || newHireCount > 0 || officeCount > 0) && (
           <p className="t-meta text-slate-600">
             {partnerCount > 0 && <>協力会社の隊員 {partnerCount} 名は「応援」の行にまとめ、会社名を予定コメントに足しています。</>}
             {vacantCount > 0 && <>　人が入っていない {vacantCount} 名ぶんは、個人コード 0 の行で出しています。</>}
@@ -216,6 +238,8 @@ export default async function HandoffPage({
             {paidLeaveCount > 0 && <>　有給休暇の {paidLeaveCount} 名は、最後に「有休」の行で出しています。</>}
             {substituteHolidayCount > 0 && <>　振替休日の {substituteHolidayCount} 名は、最後に「振休」の行で出しています。</>}
             {trainingCount > 0 && <>　研修の {trainingCount} 名は、最後に「教育」の行で出しています（勤務名は研修をした現場名）。</>}
+            {newHireCount > 0 && <>　新任教育の {newHireCount} 名は、最後に「新任」の行で出しています。</>}
+            {officeCount > 0 && <>　内勤・管制の {officeCount} 名は、最後に「内勤」の行で出しています。</>}
           </p>
         )}
 
