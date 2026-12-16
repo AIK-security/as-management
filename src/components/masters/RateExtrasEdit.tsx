@@ -111,7 +111,7 @@ function ExtraForm({
       className="flex flex-col gap-2 rounded-md border border-indigo-200 bg-indigo-50/40 p-2.5"
     >
       {error && <Notice kind="error">{error}</Notice>}
-      <div className="grid grid-cols-[1fr_12rem_7rem_8rem] gap-2">
+      <div className="grid grid-cols-[1fr_12rem_8rem_9rem] gap-2">
         <Field label="名前" hint="例：緊急対応・トランシーバー">
           <input required value={name} onChange={(e) => setName(e.target.value)} className={FIELD} />
         </Field>
@@ -125,10 +125,10 @@ function ExtraForm({
             ))}
           </select>
         </Field>
-        <Field label="単位" hint="人/日 など">
+        <Field label="単位" hint="人/日など">
           <input value={unit} onChange={(e) => setUnit(e.target.value)} className={FIELD} />
         </Field>
-        <Field label="金額（円）" hint="実費なら空">
+        <Field label="金額（円）" hint="実費は空">
           <input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${FIELD} text-right font-mono`} />
         </Field>
       </div>
@@ -273,14 +273,14 @@ function ContactForm({
       className="flex flex-col gap-2 rounded-md border border-indigo-200 bg-indigo-50/40 p-2.5"
     >
       {error && <Notice kind="error">{error}</Notice>}
-      <div className="grid grid-cols-[12rem_1fr_12rem] gap-2">
+      <div className="grid grid-cols-[12rem_1fr_14rem] gap-2">
         <Field label="氏名">
           <input required value={v.name} onChange={set("name")} className={FIELD} />
         </Field>
         <Field label="部署">
           <input value={v.department} onChange={set("department")} className={FIELD} />
         </Field>
-        <Field label="どこの担当" hint="現場ごとに違う取引先">
+        <Field label="どこの担当">
           <select value={v.siteId} onChange={set("siteId")} className={FIELD}>
             <option value="">取引先全体</option>
             {sites.map((s) => (
