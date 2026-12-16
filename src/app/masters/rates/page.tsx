@@ -9,15 +9,20 @@
 //
 // 🔴 開いた取引先は URL（?c=）に持つ。サーバだけで描けて、リンクを渡せば同じ画面が開く。
 import Link from "next/link";
-import { requireStaff } from "@/lib/auth";
+import { canEditRates, requireStaff } from "@/lib/auth";
 import { formatBoardDate } from "@/lib/board-format";
 import {
   getRatesPageData,
   type RateAssignmentView,
   type RateCustomerDetail,
+  type RateCardOption,
   type RateCustomerSummary,
 } from "@/lib/rates";
 import { RateCardGrid, yen } from "@/components/masters/RateCardGrid";
+import { RateAssignForm, RateAssignmentDeleteButton, RateCustomerOpener } from "@/components/masters/RateEditBits";
+
+/** 書き換えられる人（事務・管理者）にだけ渡すもの。null なら見るだけ */
+type EditCtx = { cards: RateCardOption[]; today: string } | null;
 
 const ACTION = "/masters/rates";
 
@@ -49,11 +54,13 @@ export default async function RatesPage({
 }: {
   searchParams: Promise<{ q?: string; c?: string }>;
 }) {
-  await requireStaff();
+  const { profile } = await requireStaff();
+  const editable = canEditRates(profile);
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
-  const data = await getRatesPageData({ q, customerId: sp.c ?? null });
+  const data = await getRatesPageData({ q, customerId: sp.c ?? null, editable });
   const openId = data.detail?.customer.id ?? null;
+  const edit: EditCtx = data.edit ? { cards: data.edit.cardOptions, today: data.today } : null;
 
   return (
     <div className="flex min-h-0 flex-1 gap-3">
@@ -62,6 +69,7 @@ export default async function RatesPage({
         <form action={ACTION} className="border-b border-slate-200 p-2">
           <input name="q" defaultValue={q} placeholder="取引先名・現場名で検索" className={FIELD} />
         </form>
+        {data.edit && <RateCustomerOpener customers={data.edit.customerPicks} q={q} />}
         <div className="flex items-baseline justify-between border-b border-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-500">
           <span>取引先</span>
           <span>
@@ -80,15 +88,20 @@ export default async function RatesPage({
             </li>
           )}
         </ul>
-        <div className="border-t border-slate-100 px-3 py-1.5 text-xs font-medium text-slate-500">
-          {data.customers.length} 社 ・ 今日 {dateLabel(data.today)} の時点
+        <div className="flex items-baseline justify-between border-t border-slate-100 px-3 py-1.5 text-xs font-medium text-slate-500">
+          <span>
+            {data.customers.length} 社 ・ 今日 {dateLabel(data.today)} の時点
+          </span>
+          <Link href="/masters/rates/cards" className="text-indigo-700 transition-all duration-150 ease-in-out hover:underline">
+            単価表の一覧
+          </Link>
         </div>
       </section>
 
       {/* ── 右：開いた取引先の中身 ─────────────────────── */}
       <section className="min-h-0 flex-1 overflow-y-auto">
         {data.detail ? (
-          <CustomerDetail d={data.detail} />
+          <CustomerDetail d={data.detail} edit={edit} />
         ) : (
           <div className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-6 text-[13px] text-slate-500">
             左の一覧から取引先を選んでください。
@@ -128,12 +141,24 @@ function CustomerItem({ c, q, active }: { c: RateCustomerSummary; q: string; act
   );
 }
 
-function Panel({ title, meta, children }: { title: string; meta?: React.ReactNode; children: React.ReactNode }) {
+function Panel({
+  title,
+  meta,
+  action,
+  children,
+}: {
+  title: string;
+  meta?: React.ReactNode;
+  /** 見出しの右に置く操作（書き換えられる人だけ） */
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
-      <div className="mb-2 flex items-baseline gap-2">
+      <div className="mb-2 flex flex-wrap items-baseline gap-2">
         <h2 className="text-[15px] font-semibold tracking-tight text-slate-900">{title}</h2>
         {meta && <span className="text-xs font-medium text-slate-500">{meta}</span>}
+        {action && <div className="ml-auto max-w-full">{action}</div>}
       </div>
       {children}
     </section>
@@ -154,7 +179,7 @@ function CurrentCard({ d, h }: { d: RateCustomerDetail; h: RateAssignmentView })
   );
 }
 
-function CustomerDetail({ d }: { d: RateCustomerDetail }) {
+function CustomerDetail({ d, edit }: { d: RateCustomerDetail; edit: EditCtx }) {
   const current = d.history.find((h) => h.current) ?? null;
   const upcoming = d.history.filter((h) => h.upcoming);
   const c = d.customer;
@@ -167,7 +192,15 @@ function CustomerDetail({ d }: { d: RateCustomerDetail }) {
       </div>
 
       {/* ① 今の単価（取引先全体） */}
-      <Panel title="今の単価" meta="取引先全体">
+      <Panel
+        title="今の単価"
+        meta="取引先全体"
+        action={
+          edit && (
+            <RateAssignForm customerId={c.id} sites={d.siteOptions} cards={edit.cards} today={edit.today} />
+          )
+        }
+      >
         {current ? (
           <CurrentCard d={d} h={current} />
         ) : (
@@ -205,7 +238,19 @@ function CustomerDetail({ d }: { d: RateCustomerDetail }) {
                   </summary>
                   <div className="border-t border-slate-100 p-2">
                     {cur ? <CurrentCard d={d} h={cur} /> : null}
-                    <History rows={s.history} />
+                    {edit && (
+                      <div className="mt-2">
+                        <RateAssignForm
+                          customerId={c.id}
+                          sites={d.siteOptions}
+                          cards={edit.cards}
+                          today={edit.today}
+                          defaultSiteId={s.siteId}
+                          label="この現場の単価を変える"
+                        />
+                      </div>
+                    )}
+                    <History rows={s.history} editable={!!edit} />
                   </div>
                 </details>
               );
@@ -217,7 +262,7 @@ function CustomerDetail({ d }: { d: RateCustomerDetail }) {
       {/* ③ 推移（取引先全体） */}
       {d.history.length > 0 && (
         <Panel title="単価の推移" meta="取引先全体・新しい順">
-          <History rows={d.history} />
+          <History rows={d.history} editable={!!edit} />
         </Panel>
       )}
 
@@ -300,7 +345,7 @@ function CustomerDetail({ d }: { d: RateCustomerDetail }) {
   );
 }
 
-function History({ rows }: { rows: RateAssignmentView[] }) {
+function History({ rows, editable = false }: { rows: RateAssignmentView[]; editable?: boolean }) {
   return (
     <div className={`mt-2 ${TABLE_BOX}`}><table className={TABLE}>
       <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
@@ -309,6 +354,7 @@ function History({ rows }: { rows: RateAssignmentView[] }) {
           <th className="px-3 py-1.5 text-left">単価表</th>
           <th className="px-3 py-1.5 text-right">日勤・平日</th>
           <th className="px-3 py-1.5 text-left">メモ</th>
+          {editable && <th className="w-16 px-3 py-1.5" />}
         </tr>
       </thead>
       <tbody>
@@ -328,6 +374,11 @@ function History({ rows }: { rows: RateAssignmentView[] }) {
               {h.headline != null ? yen(h.headline) : "—"}
             </td>
             <td className="px-3 py-1.5 text-slate-600">{h.note}</td>
+            {editable && (
+              <td className="px-3 py-1.5 text-right">
+                <RateAssignmentDeleteButton id={h.id} />
+              </td>
+            )}
           </tr>
         ))}
       </tbody>

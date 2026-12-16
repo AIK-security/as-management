@@ -121,3 +121,11 @@ export async function requireRole(...allowed: Role[]) {
 export function canEdit(profile: SessionProfile) {
   return EDITOR_ROLES.includes(profile.role);
 }
+
+/** 単価を書き換えられるロール（事務・管理者）。DB の can_edit_rates() と同じ範囲（2026-12-16） */
+export const RATE_EDITOR_ROLES: readonly Role[] = ["office", "admin"];
+
+/** 単価を書き換えられるか。画面内でボタンの出し分けに使う（関門ではない）。 */
+export function canEditRates(profile: SessionProfile) {
+  return RATE_EDITOR_ROLES.includes(profile.role);
+}

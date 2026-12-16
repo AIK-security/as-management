@@ -14,47 +14,8 @@ import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/fetch-all";
 import { compareByKana, todayInJst } from "@/lib/board-format";
 
-export type RateJob = "traffic" | "train" | "other";
-export type RateShift = "day" | "night";
-export type RateDayKind = "weekday" | "saturday" | "holiday" | "weekday_saturday" | "all";
-export type RateUnit = "person_day" | "hour";
-
-export const RATE_JOB_LABEL: Record<RateJob, string> = {
-  traffic: "交通誘導員",
-  train: "列車見張員",
-  other: "その他",
-};
-export const RATE_SHIFT_LABEL: Record<RateShift, string> = { day: "日勤", night: "夜勤" };
-export const RATE_DAY_KIND_LABEL: Record<RateDayKind, string> = {
-  weekday: "平日",
-  saturday: "土曜",
-  holiday: "休日",
-  weekday_saturday: "平日・土曜",
-  all: "全日",
-};
-export const RATE_UNIT_LABEL: Record<RateUnit, string> = { person_day: "人/日", hour: "時間" };
-
-/** snake_case ＝ DB の列と一対一（types.ts の命名規則） */
-export type RateCardItem = {
-  id: string;
-  rate_card_id: string;
-  job: RateJob;
-  label: string | null;
-  shift: RateShift;
-  day_kind: RateDayKind;
-  is_overtime: boolean;
-  unit: RateUnit;
-  amount: number;
-  sort: number;
-};
-
-export type RateCard = {
-  id: string;
-  name: string;
-  terms: string | null;
-  status: "active" | "inactive";
-  items: RateCardItem[];
-};
+export * from "@/lib/rate-labels";
+import { headlineOf, type RateCard, type RateCardItem } from "@/lib/rate-labels";
 
 type AssignmentRaw = {
   id: string;
@@ -149,7 +110,12 @@ export type RateCustomerDetail = {
   cards: Record<string, RateCard>;
   /** 現場名の対応（別途加算・担当者に現場が付いているとき） */
   siteNames: Record<string, string>;
+  /** ［単価を変える］で選べる現場（この取引先の使用中の現場）。書き換えられる人にだけ入る */
+  siteOptions: { id: string; name: string }[];
 };
+
+/** ［単価を変える］で選べる単価表（使用中のもの） */
+export type RateCardOption = { id: string; name: string; headline: number | null };
 
 export type RatesPageData = {
   today: string;
@@ -157,20 +123,13 @@ export type RatesPageData = {
   /** 割り当てが1件も無い（移し替え前） */
   empty: boolean;
   detail: RateCustomerDetail | null;
+  /** 書き換えられる人にだけ入る（事務・管理者） */
+  edit: {
+    cardOptions: RateCardOption[];
+    /** 単価がまだ無い取引先も開けるように、得意先の全件 */
+    customerPicks: { id: string; name: string; name_kana: string | null }[];
+  } | null;
 };
-
-/** 一覧の数字：日勤・平日・交通誘導・通常・人/日 の金額（設計 §2-1・12/10 変更①） */
-export function headlineOf(card: RateCard | undefined): number | null {
-  const it = card?.items.find(
-    (i) =>
-      i.job === "traffic" &&
-      i.shift === "day" &&
-      i.day_kind === "weekday" &&
-      !i.is_overtime &&
-      i.unit === "person_day",
-  );
-  return it ? it.amount : null;
-}
 
 /**
  * 推移（新しい順）に「今効いているか」を付ける。
@@ -197,6 +156,8 @@ function toHistory(rows: AssignmentRaw[], cards: Map<string, RateCard>, today: s
 export async function getRatesPageData(params: {
   q: string;
   customerId: string | null;
+  /** 書き換えられる人か（選択肢を余分に読むかどうか） */
+  editable?: boolean;
 }): Promise<RatesPageData> {
   const supabase = await createClient();
   const today = todayInJst();
@@ -273,13 +234,31 @@ export async function getRatesPageData(params: {
 
   // ── 開いている取引先の中身 ────────────────────────────
   // 🔴 指定が無ければ一覧の先頭を開く（押さなくても1社目が見える）
+  // 🔴 書き換えられる人は、単価がまだ無い取引先も開ける（そこで初めて付けるため・12/16）
   const openId =
-    params.customerId && byCustomer.has(params.customerId)
+    params.customerId && (byCustomer.has(params.customerId) || params.editable)
       ? params.customerId
       : (customers[0]?.customerId ?? null);
-  const detail = openId ? await getDetail(openId, byCustomer.get(openId) ?? [], cards, today) : null;
+  const detail = openId
+    ? await getDetail(openId, byCustomer.get(openId) ?? [], cards, today, !!params.editable)
+    : null;
 
-  return { today, customers, empty: assignments.length === 0, detail };
+  let edit: RatesPageData["edit"] = null;
+  if (params.editable) {
+    const custRes = await fetchAll<{ id: string; name: string; name_kana: string | null }>((from, to) =>
+      supabase.from("customers").select("id, name, name_kana").order("id").range(from, to),
+    );
+    if (custRes.error) throw new Error(`得意先の取得に失敗しました: ${custRes.error.message}`);
+    edit = {
+      cardOptions: [...cards.values()]
+        .filter((c) => c.status === "active")
+        .map((c) => ({ id: c.id, name: c.name, headline: headlineOf(c) }))
+        .sort((a, b) => a.name.localeCompare(b.name, "ja")),
+      customerPicks: custRes.data.sort((a, b) => compareByKana(a, b)),
+    };
+  }
+
+  return { today, customers, empty: assignments.length === 0, detail, edit };
 }
 
 async function getDetail(
@@ -287,7 +266,8 @@ async function getDetail(
   rows: AssignmentRaw[],
   cards: Map<string, RateCard>,
   today: string,
-): Promise<RateCustomerDetail> {
+  editable: boolean,
+): Promise<RateCustomerDetail | null> {
   const supabase = await createClient();
   const [custRes, extraRes, contactRes] = await Promise.all([
     supabase
@@ -297,7 +277,7 @@ async function getDetail(
          invoice_due_note, payment_note, uses_designated_invoice, billing_note`,
       )
       .eq("id", customerId)
-      .single(),
+      .maybeSingle(),
     supabase
       .from("extra_charges")
       .select("id, site_id, name, unit, amount, note, sort")
@@ -311,6 +291,8 @@ async function getDetail(
       .order("name"),
   ]);
   if (custRes.error) throw new Error(`取引先の取得に失敗しました: ${custRes.error.message}`);
+  // URL の ?c= が存在しない取引先を指していた
+  if (!custRes.data) return null;
   if (extraRes.error) throw new Error(`別途加算料金の取得に失敗しました: ${extraRes.error.message}`);
   if (contactRes.error) throw new Error(`担当者の取得に失敗しました: ${contactRes.error.message}`);
 
@@ -356,6 +338,19 @@ async function getDetail(
     if (c) usedCards[id] = c;
   }
 
+  let siteOptions: { id: string; name: string }[] = [];
+  if (editable) {
+    const { data, error } = await supabase
+      .from("sites")
+      .select("id, name")
+      .eq("customer_id", customerId)
+      .eq("status", "active")
+      .order("name")
+      .limit(1000);
+    if (error) throw new Error(`現場の取得に失敗しました: ${error.message}`);
+    siteOptions = data ?? [];
+  }
+
   return {
     customer: custRes.data as CustomerBilling,
     history,
@@ -364,5 +359,81 @@ async function getDetail(
     contacts,
     cards: usedCards,
     siteNames,
+    siteOptions,
+  };
+}
+
+/** 単価表の一覧の1行 */
+export type RateCardListRow = {
+  id: string;
+  name: string;
+  status: "active" | "inactive";
+  headline: number | null;
+  itemCount: number;
+  /** この表を（今または過去に）使っている取引先の数 */
+  customerCount: number;
+};
+
+/** 単価表の一覧（/masters/rates/cards） */
+export async function getRateCardList(): Promise<RateCardListRow[]> {
+  const supabase = await createClient();
+  const [cardRes, itemRes, assignRes] = await Promise.all([
+    fetchAll<Omit<RateCard, "items">>((from, to) =>
+      supabase.from("rate_cards").select("id, name, terms, status").order("id").range(from, to),
+    ),
+    fetchAll<RateCardItem>((from, to) =>
+      supabase
+        .from("rate_card_items")
+        .select("id, rate_card_id, job, label, shift, day_kind, is_overtime, unit, amount, sort")
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAll<{ rate_card_id: string; customer_id: string }>((from, to) =>
+      supabase.from("rate_assignments").select("rate_card_id, customer_id").order("id").range(from, to),
+    ),
+  ]);
+  for (const r of [cardRes, itemRes, assignRes]) {
+    if (r.error) throw new Error(`単価表の取得に失敗しました: ${r.error.message}`);
+  }
+  const users = new Map<string, Set<string>>();
+  for (const a of assignRes.data) {
+    const set = users.get(a.rate_card_id) ?? new Set<string>();
+    set.add(a.customer_id);
+    users.set(a.rate_card_id, set);
+  }
+  return cardRes.data
+    .map((c) => {
+      const items = itemRes.data.filter((i) => i.rate_card_id === c.id);
+      return {
+        id: c.id,
+        name: c.name,
+        status: c.status,
+        headline: headlineOf({ ...c, items }),
+        itemCount: items.length,
+        customerCount: users.get(c.id)?.size ?? 0,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, "ja"));
+}
+
+/** 単価表1枚（編集画面） */
+export async function getRateCard(id: string): Promise<{ card: RateCard; customerCount: number } | null> {
+  const supabase = await createClient();
+  const [cardRes, itemRes, assignRes] = await Promise.all([
+    supabase.from("rate_cards").select("id, name, terms, status").eq("id", id).maybeSingle(),
+    supabase
+      .from("rate_card_items")
+      .select("id, rate_card_id, job, label, shift, day_kind, is_overtime, unit, amount, sort")
+      .eq("rate_card_id", id)
+      .order("sort"),
+    supabase.from("rate_assignments").select("customer_id").eq("rate_card_id", id).limit(1000),
+  ]);
+  if (cardRes.error) throw new Error(`単価表の取得に失敗しました: ${cardRes.error.message}`);
+  if (itemRes.error) throw new Error(`単価表の取得に失敗しました: ${itemRes.error.message}`);
+  if (assignRes.error) throw new Error(`単価表の取得に失敗しました: ${assignRes.error.message}`);
+  if (!cardRes.data) return null;
+  return {
+    card: { ...(cardRes.data as Omit<RateCard, "items">), items: (itemRes.data ?? []) as RateCardItem[] },
+    customerCount: new Set((assignRes.data ?? []).map((a) => a.customer_id)).size,
   };
 }

@@ -18,7 +18,7 @@ import {
   type RateDayKind,
   type RateJob,
   type RateShift,
-} from "@/lib/rates";
+} from "@/lib/rate-labels";
 
 const GRID_ROWS: { job: RateJob; overtime: boolean }[] = [
   { job: "traffic", overtime: false },
