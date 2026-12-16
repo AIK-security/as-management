@@ -147,3 +147,163 @@ export async function saveRateCard(input: {
   refresh();
   return { ok: true, id: data as string };
 }
+
+// ── 別途加算料金・担当者（2026-12-16）─────────────────────────
+//   どちらも単価と同じ表の仲間で、RLS は can_edit_rates()（事務・管理者）。
+//   取引先全体か現場ごと（site_id）。現場は sites (id, customer_id) を指す外部キーで、その取引先の現場に限られる。
+
+function siteError(error: { code?: string; message: string }, what: string): string {
+  if (error.code === "23503") return "その現場はこの取引先のものではありません。";
+  if (error.code === "23514") return "金額か備考のどちらかを入れてください（実費などは備考に書きます）。";
+  if (error.code === "42501") return "単価を書き換える権限がありません。";
+  return `${what}できませんでした（${error.message}）`;
+}
+
+/** 別途加算料金を足す・直す（id があれば直す） */
+export async function saveExtraCharge(input: {
+  id: string | null;
+  customerId: string;
+  siteId: string | null;
+  name: string;
+  unit: string;
+  /** 空なら金額なし（実費など）。そのときは備考が要る */
+  amount: string;
+  note: string;
+}): Promise<RateActionResult> {
+  await requireRole("office", "admin");
+  const name = input.name.trim();
+  if (!name) return { ok: false, message: "名前を入れてください（例：緊急対応）。" };
+  const a = input.amount.normalize("NFKC").replace(/[,\s円]/g, "");
+  if (a !== "" && !/^\d+$/.test(a)) return { ok: false, message: "金額は数字で入れてください。" };
+  const amount = a === "" ? null : Number(a);
+  const note = input.note.trim() || null;
+  if (amount === null && !note) {
+    return { ok: false, message: "金額か備考のどちらかを入れてください（実費などは備考に書きます）。" };
+  }
+
+  const row = {
+    customer_id: input.customerId,
+    site_id: input.siteId || null,
+    name,
+    unit: input.unit.trim() || null,
+    amount,
+    note,
+  };
+  const supabase = await createClient();
+  const { error } = input.id
+    ? await supabase.from("extra_charges").update(row).eq("id", input.id)
+    : await supabase.from("extra_charges").insert(row);
+  if (error) return { ok: false, message: siteError(error, "保存") };
+
+  refresh();
+  return { ok: true };
+}
+
+export async function deleteExtraCharge(input: { id: string }): Promise<RateActionResult> {
+  await requireRole("office", "admin");
+  const supabase = await createClient();
+  const { error, count } = await supabase.from("extra_charges").delete({ count: "exact" }).eq("id", input.id);
+  if (error) return { ok: false, message: siteError(error, "消") };
+  if (!count) return { ok: false, message: "消せませんでした（権限が無いか、もう消されています）。" };
+  refresh();
+  return { ok: true };
+}
+
+/** 担当者を足す・直す（id があれば直す）。🔴 個人情報。見られる範囲は単価と同じ */
+export async function saveContact(input: {
+  id: string | null;
+  customerId: string;
+  siteId: string | null;
+  name: string;
+  department: string;
+  tel: string;
+  fax: string;
+  mobile: string;
+  email: string;
+  note: string;
+}): Promise<RateActionResult> {
+  await requireRole("office", "admin");
+  const name = input.name.trim();
+  if (!name) return { ok: false, message: "氏名を入れてください。" };
+  const t = (s: string) => s.trim() || null;
+  const email = t(input.email);
+  if (email && !/^[^\s@]+@[^\s@]+$/.test(email)) return { ok: false, message: "E-mail の形が正しくありません。" };
+
+  const row = {
+    customer_id: input.customerId,
+    site_id: input.siteId || null,
+    name,
+    department: t(input.department),
+    tel: t(input.tel),
+    fax: t(input.fax),
+    mobile: t(input.mobile),
+    email,
+    note: t(input.note),
+  };
+  const supabase = await createClient();
+  const { error } = input.id
+    ? await supabase.from("customer_contacts").update(row).eq("id", input.id)
+    : await supabase.from("customer_contacts").insert(row);
+  if (error) return { ok: false, message: siteError(error, "保存") };
+
+  refresh();
+  return { ok: true };
+}
+
+export async function deleteContact(input: { id: string }): Promise<RateActionResult> {
+  await requireRole("office", "admin");
+  const supabase = await createClient();
+  const { error, count } = await supabase.from("customer_contacts").delete({ count: "exact" }).eq("id", input.id);
+  if (error) return { ok: false, message: siteError(error, "消") };
+  if (!count) return { ok: false, message: "消せませんでした（権限が無いか、もう消されています）。" };
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * 請求情報を直す（2026-12-16）。
+ * 🔴 customers の RLS は事務に開いていない。DB 関数 update_customer_billing が7列だけを書き、
+ *   関数の中で can_edit_rates()（事務・管理者）を確かめる（20261216180000_update_customer_billing.sql）。
+ */
+export async function saveCustomerBilling(input: {
+  customerId: string;
+  invoiceRegistrationNo: string;
+  billToAddress: string;
+  /** "" ＝未設定・"31" ＝末日 */
+  closingDay: string;
+  invoiceDueNote: string;
+  paymentNote: string;
+  usesDesignatedInvoice: boolean;
+  billingNote: string;
+}): Promise<RateActionResult> {
+  await requireRole("office", "admin");
+  let closing: number | null = null;
+  if (input.closingDay !== "") {
+    closing = Number(input.closingDay);
+    if (!Number.isInteger(closing) || closing < 1 || closing > 31) {
+      return { ok: false, message: "締日は1〜31（31＝末日）で選んでください。" };
+    }
+  }
+  const reg = input.invoiceRegistrationNo.normalize("NFKC").replace(/\s/g, "");
+  if (reg && !/^T\d{13}$/.test(reg)) {
+    return { ok: false, message: "登録番号は「T」と数字13桁で入れてください（例：T1234567890123）。" };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("update_customer_billing", {
+    p_customer_id: input.customerId,
+    p_invoice_registration_no: reg,
+    p_bill_to_address: input.billToAddress,
+    p_closing_day: closing,
+    p_invoice_due_note: input.invoiceDueNote,
+    p_payment_note: input.paymentNote,
+    p_uses_designated_invoice: input.usesDesignatedInvoice,
+    p_billing_note: input.billingNote,
+  });
+  if (error) {
+    if (error.code === "42501") return { ok: false, message: "請求情報を書き換える権限がありません。" };
+    return { ok: false, message: `保存できませんでした（${error.message}）` };
+  }
+  refresh();
+  return { ok: true };
+}

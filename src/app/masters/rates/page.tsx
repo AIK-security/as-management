@@ -20,6 +20,7 @@ import {
 } from "@/lib/rates";
 import { RateCardGrid, yen } from "@/components/masters/RateCardGrid";
 import { RateAssignForm, RateAssignmentDeleteButton, RateCustomerOpener } from "@/components/masters/RateEditBits";
+import { BillingInfo, ContactsTable, ExtraChargesTable } from "@/components/masters/RateExtrasEdit";
 
 /** 書き換えられる人（事務・管理者）にだけ渡すもの。null なら見るだけ */
 type EditCtx = { cards: RateCardOption[]; today: string } | null;
@@ -272,78 +273,28 @@ function CustomerDetail({ d, edit }: { d: RateCustomerDetail; edit: EditCtx }) {
 
       {/* ④ 別途加算料金 */}
       <Panel title="別途加算料金">
-        {d.extras.length === 0 ? (
-          <p className="text-[13px] text-slate-500">ありません。</p>
-        ) : (
-          <div className={TABLE_BOX}><table className={TABLE}>
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
-              <tr>
-                <th className="px-3 py-1.5 text-left">名前</th>
-                <th className="px-3 py-1.5 text-left">現場</th>
-                <th className="px-3 py-1.5 text-right">金額</th>
-                <th className="px-3 py-1.5 text-left">備考</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.extras.map((x) => (
-                <tr key={x.id} className="border-b border-slate-100 last:border-b-0">
-                  <td className="px-3 py-1.5 text-slate-900">{x.name}</td>
-                  <td className="px-3 py-1.5 text-slate-600">{x.site_id ? (d.siteNames[x.site_id] ?? "") : "全体"}</td>
-                  <td className="px-3 py-1.5 text-right font-mono font-semibold tabular-nums text-slate-900">
-                    {x.amount != null ? yen(x.amount) : "—"}
-                    {x.unit && <span className="ml-1 text-xs font-medium text-slate-500">円/{x.unit}</span>}
-                  </td>
-                  <td className="px-3 py-1.5 text-slate-600">{x.note}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table></div>
-        )}
+        <ExtraChargesTable
+          customerId={c.id}
+          rows={d.extras}
+          siteNames={d.siteNames}
+          sites={d.siteOptions}
+          editable={!!edit}
+        />
       </Panel>
 
       {/* ⑤ 請求情報・担当者 */}
       <Panel title="請求情報">
-        <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1 text-[13px] leading-snug">
-          <Info label="請求名" value={c.billing_name} />
-          <Info label="登録番号" value={c.invoice_registration_no} />
-          <Info label="請求先の住所" value={c.bill_to_address} />
-          <Info label="締日" value={c.closing_day == null ? null : c.closing_day === 31 ? "末日" : `${c.closing_day}日`} />
-          <Info label="必着日" value={c.invoice_due_note} />
-          <Info label="支払日" value={c.payment_note} />
-          <Info label="指定請求書" value={c.uses_designated_invoice ? "あり" : "なし"} />
-          <Info label="備考" value={c.billing_note} />
-        </dl>
+        <BillingInfo customer={c} editable={!!edit} />
       </Panel>
 
       <Panel title="担当者">
-        {d.contacts.length === 0 ? (
-          <p className="text-[13px] text-slate-500">登録されていません。</p>
-        ) : (
-          <div className={TABLE_BOX}><table className={TABLE}>
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
-              <tr>
-                <th className="px-3 py-1.5 text-left">氏名</th>
-                <th className="px-3 py-1.5 text-left">部署・現場</th>
-                <th className="px-3 py-1.5 text-left">TEL</th>
-                <th className="px-3 py-1.5 text-left">携帯</th>
-                <th className="px-3 py-1.5 text-left">E-mail</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.contacts.map((p) => (
-                <tr key={p.id} className="border-b border-slate-100 last:border-b-0">
-                  <td className="px-3 py-1.5 text-slate-900">{p.name}</td>
-                  <td className="px-3 py-1.5 text-slate-600">
-                    {[p.department, p.site_id ? d.siteNames[p.site_id] : null].filter(Boolean).join("・")}
-                  </td>
-                  <td className="px-3 py-1.5 font-mono text-slate-700">{p.tel}</td>
-                  <td className="px-3 py-1.5 font-mono text-slate-700">{p.mobile}</td>
-                  <td className="px-3 py-1.5 text-slate-700">{p.email}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table></div>
-        )}
+        <ContactsTable
+          customerId={c.id}
+          rows={d.contacts}
+          siteNames={d.siteNames}
+          sites={d.siteOptions}
+          editable={!!edit}
+        />
       </Panel>
     </div>
   );
@@ -387,14 +338,5 @@ function History({ rows, editable = false }: { rows: RateAssignmentView[]; edita
         ))}
       </tbody>
     </table></div>
-  );
-}
-
-function Info({ label, value }: { label: string; value: string | null }) {
-  return (
-    <>
-      <dt className="text-xs font-medium text-slate-500">{label}</dt>
-      <dd className="text-slate-800">{value || <span className="text-slate-300">—</span>}</dd>
-    </>
   );
 }
