@@ -58,17 +58,26 @@ const NAV: { heading: string; items: Item[] }[] = [
   },
 ];
 
+// 🔴 管理者だけに出す（2026-12-16）。出さないのは見た目の整理で、守りは requireRole("admin") と RLS。
+const ADMIN_NAV: { heading: string; items: Item[] } = {
+  heading: "管理",
+  items: [{ href: "/admin/users", label: "ユーザー", match: "/admin/users", short: "利用" }],
+};
+
 export function AppSidebar({
   displayName,
   role,
+  isAdmin,
   logout,
 }: {
   displayName: string;
   role: string;
+  isAdmin: boolean;
   /** ログアウトの Server Action。form の action にそのまま渡す */
   logout: () => void;
 }) {
   const pathname = usePathname();
+  const nav = isAdmin ? [...NAV, ADMIN_NAV] : NAV;
   const isActive = (item: Item) => pathname === item.match || pathname.startsWith(item.match + "/");
 
   if (pathname === "/week" || pathname.startsWith("/week/")) {
@@ -79,7 +88,7 @@ export function AppSidebar({
         </div>
 
         <div className="min-h-0 flex-1 overflow-auto py-2">
-          {NAV.map((group, gi) => (
+          {nav.map((group, gi) => (
             // 見出しの代わりに区切り線だけ置く（2文字の帯に見出しは入らない）
             <div key={group.heading} className={gi > 0 ? "mt-1.5 border-t border-slate-200 pt-1.5" : ""}>
               {group.items.map((item) => (
@@ -127,7 +136,7 @@ export function AppSidebar({
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto py-2">
-        {NAV.map((group) => (
+        {nav.map((group) => (
           <div key={group.heading} className="mb-2">
             <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
               {group.heading}
@@ -154,7 +163,14 @@ export function AppSidebar({
       </div>
 
       <div className="border-t border-slate-200 px-3 py-2">
-        <div className="text-[13px] font-semibold leading-tight text-slate-800">{displayName}</div>
+        {/* 名前を押すとパスワード変更（2026-12-16） */}
+        <Link
+          href="/account"
+          title="パスワード変更"
+          className="block text-[13px] font-semibold leading-tight text-slate-800 transition-all duration-150 ease-in-out hover:text-indigo-700 hover:underline"
+        >
+          {displayName}
+        </Link>
         <div className="t-meta mb-1.5 text-slate-500">{role}</div>
         <form action={logout}>
           <button

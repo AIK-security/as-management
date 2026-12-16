@@ -172,7 +172,14 @@ DB の `assignments_no_overlap` が拒否するため、入っていると**一�
 node --experimental-strip-types scripts/gen-seed.mts
 ```
 
-### 5. 初期ユーザーを作る（2手）
+### 5. 初期ユーザーを作る（最初の管理者だけ・2手）
+
+🟢 **2人目からは画面で作る**（2026-12-16〜）：管理者でログイン → サイドバー「管理 > ユーザー」→［ユーザーを追加］。
+仮パスワードが一度だけ出るので本人に伝える。本人は最初のログインで自分のパスワードに変える。
+パスワードを忘れた人も同じ画面の［仮パスワードを再発行］で戻す（メールは送らない）。
+🔴 この画面は `SUPABASE_SERVICE_ROLE_KEY` を使う（手元は `.env.local`、本番は Vercel の環境変数）。
+
+以下は**管理者がまだ1人もいない**ときの手順。
 
 🔴 **ダッシュボードの「Create new user」には User Metadata の入力欄が無い**
 （Email / Password / Auto confirm のみ）。メタデータを渡せるのは Admin API 経由だけなので、

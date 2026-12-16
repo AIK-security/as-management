@@ -16,6 +16,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
       <AppSidebar
         displayName={profile.display_name ?? "（氏名未設定）"}
         role={roleLabel[profile.role]}
+        isAdmin={profile.role === "admin"}
         logout={logout}
       />
       <div className="flex min-w-0 flex-1 flex-col">{children}</div>

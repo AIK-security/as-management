@@ -40,6 +40,8 @@ export type SessionProfile = {
   display_name: string | null;
   /** 退職・異動で止めた人は false。行は消さない（監査ログの追跡のため）。 */
   is_active: boolean;
+  /** 仮パスワードのままなら true。どの画面を開いても先に /account へ送る（2026-12-16）。 */
+  must_change_password: boolean;
 };
 
 /**
@@ -77,7 +79,7 @@ export const getSessionProfile = cache(async function getSessionProfile(): Promi
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, role, display_name, is_active")
+    .select("id, role, display_name, is_active, must_change_password")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -100,6 +102,9 @@ export async function requireStaff() {
   // 🔴 無効化された人はここで止める。DB 側でも current_app_role() が null を返すため
   //    RLS で行も引けないが、**理由を出すため**にアプリ側でも見る。
   if (!profile.is_active) redirect("/no-access?reason=inactive");
+  // 🔴 仮パスワードの人は、先にパスワードを変えてもらう（2026-12-16）。
+  //   /account は requireStaff() を通らない（getSessionProfile を直接見る）ので、ここで回らない。
+  if (profile.must_change_password) redirect("/account?first=1");
   return { user, profile };
 }
 

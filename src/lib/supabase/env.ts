@@ -23,3 +23,22 @@ export function supabaseEnv() {
 
   return { url: url!, anonKey: anonKey! };
 }
+
+/**
+ * service_role キーを読む（2026-12-16・ユーザー管理のため）。
+ *
+ * 🔴 呼んでよいのは src/lib/supabase/admin.ts だけ。
+ *   このキーは RLS を素通りし、ユーザーの作成・パスワードの書き換えまでできる。
+ *   NEXT_PUBLIC_ を付けない＝ブラウザ向けの JS には入らない。
+ */
+export function serviceRoleKey() {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key) {
+    throw new Error(
+      "環境変数が足りません: SUPABASE_SERVICE_ROLE_KEY / ユーザー管理に要ります。" +
+        "Supabase ダッシュボード > Project Settings > API の service_role key を入れてください" +
+        "（手元は .env.local、本番は Vercel の環境変数）。",
+    );
+  }
+  return key;
+}
