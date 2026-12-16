@@ -69,14 +69,14 @@ export default async function RateCardsPage() {
             <Td className="text-right">
               <Link
                 href={`/masters/rates/cards/${r.id}`}
-                className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] font-medium text-slate-500 transition-all duration-150 ease-in-out hover:bg-slate-100 hover:text-slate-800"
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[12px] font-medium text-slate-600 transition-all duration-150 ease-in-out hover:bg-slate-100 hover:text-slate-800"
               >
                 {editable ? "開く・直す" : "開く"}
               </Link>
               {editable && (
                 <Link
                   href={`/masters/rates/cards/new?from=${r.id}`}
-                  className="ml-1 rounded border border-slate-300 px-1.5 py-0.5 text-[11px] font-medium text-slate-500 transition-all duration-150 ease-in-out hover:bg-slate-100 hover:text-slate-800"
+                  className="ml-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[12px] font-medium text-slate-600 transition-all duration-150 ease-in-out hover:bg-slate-100 hover:text-slate-800"
                 >
                   複製して作る
                 </Link>

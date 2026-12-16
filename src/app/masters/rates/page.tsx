@@ -66,9 +66,18 @@ export default async function RatesPage({
     <div className="flex min-h-0 flex-1 gap-3">
       {/* ── 左：取引先の一覧 ───────────────────────────── */}
       <section className="flex min-h-0 w-80 shrink-0 flex-col rounded-lg border border-slate-200 bg-white shadow-sm">
-        <form action={ACTION} className="border-b border-slate-200 p-2">
-          <input name="q" defaultValue={q} placeholder="取引先名・現場名で検索" className={FIELD} />
-        </form>
+        <div className="flex gap-2 border-b border-slate-200 p-2">
+          <form action={ACTION} className="min-w-0 flex-1">
+            <input name="q" defaultValue={q} placeholder="取引先名・現場名で検索" className={FIELD} />
+          </form>
+          {/* 🔴 12/16 柴山「ボタンが小さすぎる」→ 下の小さなリンクから、検索の横のボタンへ */}
+          <Link
+            href="/masters/rates/cards"
+            className="flex h-9 shrink-0 items-center rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-700 transition-all duration-150 ease-in-out hover:bg-slate-100"
+          >
+            単価表の一覧
+          </Link>
+        </div>
         {data.edit && <RateCustomerOpener customers={data.edit.customerPicks} q={q} />}
         <div className="flex items-baseline justify-between border-b border-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-500">
           <span>取引先</span>
@@ -88,13 +97,8 @@ export default async function RatesPage({
             </li>
           )}
         </ul>
-        <div className="flex items-baseline justify-between border-t border-slate-100 px-3 py-1.5 text-xs font-medium text-slate-500">
-          <span>
-            {data.customers.length} 社 ・ 今日 {dateLabel(data.today)} の時点
-          </span>
-          <Link href="/masters/rates/cards" className="text-indigo-700 transition-all duration-150 ease-in-out hover:underline">
-            単価表の一覧
-          </Link>
+        <div className="border-t border-slate-100 px-3 py-1.5 text-xs font-medium text-slate-500">
+          {data.customers.length} 社 ・ 今日 {dateLabel(data.today)} の時点
         </div>
       </section>
 
