@@ -126,8 +126,11 @@ export type RatesPageData = {
   /** 書き換えられる人にだけ入る（事務・管理者） */
   edit: {
     cardOptions: RateCardOption[];
-    /** 単価がまだ無い取引先も開けるように、得意先の全件 */
-    customerPicks: { id: string; name: string; name_kana: string | null }[];
+    /**
+     * 単価がまだ1件も無い得意先（左の［単価なし］タブ・2026-12-18）。フリガナ順・検索語で絞ったもの。
+     * 🔴 得意先マスタに足せばここに出る＝単価の側で取引先を別に登録しない
+     */
+    unrated: { customerId: string; name: string; nameKana: string | null }[];
   } | null;
 };
 
@@ -158,6 +161,8 @@ export async function getRatesPageData(params: {
   customerId: string | null;
   /** 書き換えられる人か（選択肢を余分に読むかどうか） */
   editable?: boolean;
+  /** 指定が無いとき一覧の先頭を開くか（［単価なし］タブでは開かない） */
+  openFirst?: boolean;
 }): Promise<RatesPageData> {
   const supabase = await createClient();
   const today = todayInJst();
@@ -238,7 +243,9 @@ export async function getRatesPageData(params: {
   const openId =
     params.customerId && (byCustomer.has(params.customerId) || params.editable)
       ? params.customerId
-      : (customers[0]?.customerId ?? null);
+      : params.openFirst === false
+        ? null
+        : (customers[0]?.customerId ?? null);
   const detail = openId
     ? await getDetail(openId, byCustomer.get(openId) ?? [], cards, today, !!params.editable)
     : null;
@@ -254,7 +261,11 @@ export async function getRatesPageData(params: {
         .filter((c) => c.status === "active")
         .map((c) => ({ id: c.id, name: c.name, headline: headlineOf(c) }))
         .sort((a, b) => a.name.localeCompare(b.name, "ja")),
-      customerPicks: custRes.data.sort((a, b) => compareByKana(a, b)),
+      unrated: custRes.data
+        .filter((c) => !byCustomer.has(c.id))
+        .filter((c) => !q || c.name.includes(q) || (c.name_kana ?? "").includes(q))
+        .sort((a, b) => compareByKana(a, b))
+        .map((c) => ({ customerId: c.id, name: c.name, nameKana: c.name_kana })),
     };
   }
 

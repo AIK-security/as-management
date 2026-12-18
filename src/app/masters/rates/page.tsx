@@ -10,7 +10,7 @@
 // 🔴 開いた取引先は URL（?c=）に持つ。サーバだけで描けて、リンクを渡せば同じ画面が開く。
 import Link from "next/link";
 import { canEditRates, requireStaff } from "@/lib/auth";
-import { formatBoardDate } from "@/lib/board-format";
+import { KANA_OTHER, KANA_ROWS, formatBoardDate, kanaRow } from "@/lib/board-format";
 import {
   getRatesPageData,
   type RateAssignmentView,
@@ -19,7 +19,8 @@ import {
   type RateCustomerSummary,
 } from "@/lib/rates";
 import { RateCardGrid, yen } from "@/components/masters/RateCardGrid";
-import { RateAssignForm, RateAssignmentDeleteButton, RateCustomerOpener } from "@/components/masters/RateEditBits";
+import { RateAssignForm, RateAssignmentDeleteButton } from "@/components/masters/RateEditBits";
+import { KanaGroup } from "@/components/masters/KanaGroup";
 import { BillingInfo, ContactsTable, ExtraChargesTable } from "@/components/masters/RateExtrasEdit";
 
 /** 書き換えられる人（事務・管理者）にだけ渡すもの。null なら見るだけ */
@@ -37,8 +38,12 @@ const TABLE = "w-full border-collapse text-[13px] leading-snug [&_td]:border-l [
 const FIELD =
   "h-9 w-full rounded-md border border-slate-300 px-2 text-[14px] text-slate-900 transition-all duration-150 ease-in-out focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20";
 
-function href(q: string, c?: string) {
+/** 左の一覧のタブ。rated＝単価あり（既定）／none＝単価なし（書き換えられる人だけ・2026-12-18） */
+type Tab = "rated" | "none";
+
+function href(q: string, c?: string, tab: Tab = "rated") {
   const p = new URLSearchParams();
+  if (tab === "none") p.set("t", "none");
   if (q) p.set("q", q);
   if (c) p.set("c", c);
   const s = p.toString();
@@ -53,15 +58,23 @@ function dateLabel(d: string) {
 export default async function RatesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; c?: string }>;
+  searchParams: Promise<{ q?: string; c?: string; t?: string }>;
 }) {
   const { profile } = await requireStaff();
   const editable = canEditRates(profile);
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
-  const data = await getRatesPageData({ q, customerId: sp.c ?? null, editable });
+  // 🔴 ［単価なし］は書き換えられる人（事務・管理者）だけ（12/18 柴山）。管制は付けられないので見ても使い道がない
+  const tab: Tab = editable && sp.t === "none" ? "none" : "rated";
+  const data = await getRatesPageData({ q, customerId: sp.c ?? null, editable, openFirst: tab === "rated" });
   const openId = data.detail?.customer.id ?? null;
   const edit: EditCtx = data.edit ? { cards: data.edit.cardOptions, today: data.today } : null;
+  const unrated = data.edit?.unrated ?? [];
+
+  // 🔴 あかさたなで区切り、既定は全部閉じる（12/18 柴山）。開いている取引先の行と、検索に当たった行だけ開いて出す
+  const ratedGroups = groupByKana(data.customers, (c) => c.nameKana);
+  const unratedGroups = groupByKana(unrated, (c) => c.nameKana);
+  const groups = tab === "rated" ? ratedGroups : unratedGroups;
 
   return (
     <div className="flex min-h-0 flex-1 gap-3">
@@ -69,6 +82,7 @@ export default async function RatesPage({
       <section className="flex min-h-0 w-80 shrink-0 flex-col rounded-lg border border-slate-200 bg-white shadow-sm">
         <div className="flex gap-2 border-b border-slate-200 p-2">
           <form action={ACTION} className="min-w-0 flex-1">
+            {tab === "none" && <input type="hidden" name="t" value="none" />}
             <input name="q" defaultValue={q} placeholder="取引先名・現場名で検索" className={FIELD} />
           </form>
           {/* 🔴 12/16 柴山「ボタンが小さすぎる」→ 下の小さなリンクから、検索の横のボタンへ */}
@@ -79,27 +93,56 @@ export default async function RatesPage({
             単価表の一覧
           </Link>
         </div>
-        {data.edit && <RateCustomerOpener customers={data.edit.customerPicks} q={q} />}
-        <div className="flex items-baseline justify-between border-b border-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-500">
-          <span>取引先</span>
-          <span>
-            今の単価<span className="ml-3">例外</span>
-          </span>
-        </div>
+        {editable && (
+          <div className="flex border-b border-slate-200 px-2 pt-1.5 text-[13px]">
+            <TabLink label="単価あり" count={data.customers.length} on={tab === "rated"} to={href(q, undefined, "rated")} />
+            <TabLink label="単価なし" count={unrated.length} on={tab === "none"} to={href(q, undefined, "none")} />
+          </div>
+        )}
+        {tab === "rated" ? (
+          <div className="flex items-baseline justify-between border-b border-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-500">
+            <span>取引先</span>
+            <span>
+              今の単価<span className="ml-3">例外</span>
+            </span>
+          </div>
+        ) : (
+          <div className="border-b border-slate-100 px-3 py-1.5 text-xs font-medium leading-snug text-slate-500">
+            得意先マスタにあって、単価がまだ1件も無い取引先。押すと右に開き、［単価を変える］で付けられます。
+          </div>
+        )}
         <ul className="min-h-0 flex-1 overflow-y-auto">
-          {data.customers.map((c) => (
-            <CustomerItem key={c.customerId} c={c} q={q} active={c.customerId === openId} />
+          {groups.map((g) => (
+            <KanaGroup
+              // 🔴 検索語・タブが変わったら作り直す（開閉を初期値に戻す）
+              key={`${tab}|${q}|${g.label}`}
+              label={g.label}
+              count={g.items.length}
+              initialOpen={!!q || g.items.some((c) => c.customerId === openId)}
+            >
+              {tab === "rated"
+                ? (g.items as RateCustomerSummary[]).map((c) => (
+                    <CustomerItem key={c.customerId} c={c} q={q} active={c.customerId === openId} />
+                  ))
+                : g.items.map((c) => (
+                    <UnratedItem key={c.customerId} c={c} q={q} active={c.customerId === openId} />
+                  ))}
+            </KanaGroup>
           ))}
-          {data.customers.length === 0 && (
+          {groups.length === 0 && (
             <li className="px-3 py-3 text-[13px] leading-snug text-slate-500">
-              {data.empty
-                ? "単価がまだ1件も入っていません（移し替えの前です）。"
-                : `「${q}」に当たる取引先・現場がありません。`}
+              {tab === "none"
+                ? q
+                  ? `「${q}」に当たる単価なしの取引先はありません。`
+                  : "単価の無い取引先はありません。"
+                : data.empty
+                  ? "単価がまだ1件も入っていません（移し替えの前です）。"
+                  : `「${q}」に当たる取引先・現場がありません。`}
             </li>
           )}
         </ul>
         <div className="border-t border-slate-100 px-3 py-1.5 text-xs font-medium text-slate-500">
-          {data.customers.length} 社 ・ 今日 {dateLabel(data.today)} の時点
+          {tab === "rated" ? data.customers.length : unrated.length} 社 ・ 今日 {dateLabel(data.today)} の時点
         </div>
       </section>
 
@@ -114,6 +157,64 @@ export default async function RatesPage({
         )}
       </section>
     </div>
+  );
+}
+
+/** あかさたなで束ねる。並びは呼ぶ側のフリガナ順のまま。フリガナの無い取引先は「他」で最後 */
+function groupByKana<T extends { customerId: string }>(
+  items: T[],
+  kanaOf: (x: T) => string | null,
+): { label: string; items: T[] }[] {
+  const by = new Map<string, T[]>();
+  for (const x of items) {
+    const k = kanaRow(kanaOf(x));
+    const list = by.get(k) ?? [];
+    list.push(x);
+    by.set(k, list);
+  }
+  return [...KANA_ROWS.map((r) => r.label), KANA_OTHER]
+    .filter((label) => by.has(label))
+    .map((label) => ({ label, items: by.get(label)! }));
+}
+
+function TabLink({ label, count, on, to }: { label: string; count: number; on: boolean; to: string }) {
+  return (
+    <Link
+      href={to}
+      className={[
+        "-mb-px border-b-2 px-3 py-1.5 font-medium transition-all duration-150 ease-in-out",
+        on ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500 hover:text-slate-800",
+      ].join(" ")}
+    >
+      {label}
+      <span className="ml-1 text-xs tabular-nums text-slate-400">{count}</span>
+    </Link>
+  );
+}
+
+function UnratedItem({
+  c,
+  q,
+  active,
+}: {
+  c: { customerId: string; name: string };
+  q: string;
+  active: boolean;
+}) {
+  return (
+    <li>
+      <Link
+        href={href(q, c.customerId, "none")}
+        className={[
+          "block truncate border-b border-l-2 border-b-slate-100 px-3 py-1.5 text-[13px] transition-all duration-150 ease-in-out",
+          active
+            ? "border-l-indigo-600 bg-indigo-50 font-semibold text-indigo-700"
+            : "border-l-transparent text-slate-900 hover:bg-slate-50",
+        ].join(" ")}
+      >
+        {c.name}
+      </Link>
+    </li>
   );
 }
 

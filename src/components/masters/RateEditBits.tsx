@@ -5,10 +5,8 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { addRateAssignment, deleteRateAssignment } from "@/app/masters/rates/actions";
 import { callAction } from "@/lib/action-call";
-import { CustomerPicker, type CustomerPick } from "@/components/CustomerPicker";
 import { FIELD, Field, Notice } from "@/components/masters/FormBits";
 import type { RateCardOption } from "@/lib/rates";
 
@@ -165,27 +163,5 @@ export function RateAssignmentDeleteButton({ id }: { id: string }) {
         やめる
       </button>
     </span>
-  );
-}
-
-/** 単価がまだ無い取引先を開く（そこで初めて単価を付ける） */
-export function RateCustomerOpener({ customers, q }: { customers: CustomerPick[]; q: string }) {
-  const router = useRouter();
-  return (
-    <div className="border-b border-slate-200 p-2">
-      <div className="mb-0.5 text-[11px] font-medium text-slate-500">単価の無い取引先に付ける</div>
-      <CustomerPicker
-        customers={customers}
-        value=""
-        placeholder="得意先を選んで開く"
-        onChange={(id) => {
-          if (!id) return;
-          const p = new URLSearchParams();
-          if (q) p.set("q", q);
-          p.set("c", id);
-          router.push(`/masters/rates?${p.toString()}`);
-        }}
-      />
-    </div>
   );
 }
