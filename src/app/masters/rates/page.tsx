@@ -41,9 +41,10 @@ const FIELD =
 /** 左の一覧のタブ。rated＝単価あり（既定）／none＝単価なし（書き換えられる人だけ・2026-12-18） */
 type Tab = "rated" | "none";
 
-function href(q: string, c?: string, tab: Tab = "rated") {
+function href(q: string, c?: string, tab: Tab = "rated", all = false) {
   const p = new URLSearchParams();
   if (tab === "none") p.set("t", "none");
+  if (tab === "none" && all) p.set("all", "1");
   if (q) p.set("q", q);
   if (c) p.set("c", c);
   const s = p.toString();
@@ -58,7 +59,7 @@ function dateLabel(d: string) {
 export default async function RatesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; c?: string; t?: string }>;
+  searchParams: Promise<{ q?: string; c?: string; t?: string; all?: string }>;
 }) {
   const { profile } = await requireStaff();
   const editable = canEditRates(profile);
@@ -66,7 +67,14 @@ export default async function RatesPage({
   const q = (sp.q ?? "").trim();
   // 🔴 ［単価なし］は書き換えられる人（事務・管理者）だけ（12/18 柴山）。管制は付けられないので見ても使い道がない
   const tab: Tab = editable && sp.t === "none" ? "none" : "rated";
-  const data = await getRatesPageData({ q, customerId: sp.c ?? null, editable, openFirst: tab === "rated" });
+  const all = tab === "none" && sp.all === "1";
+  const data = await getRatesPageData({
+    q,
+    customerId: sp.c ?? null,
+    editable,
+    openFirst: tab === "rated",
+    unratedAll: all,
+  });
   const openId = data.detail?.customer.id ?? null;
   const edit: EditCtx = data.edit ? { cards: data.edit.cardOptions, today: data.today } : null;
   const unrated = data.edit?.unrated ?? [];
@@ -83,6 +91,7 @@ export default async function RatesPage({
         <div className="flex gap-2 border-b border-slate-200 p-2">
           <form action={ACTION} className="min-w-0 flex-1">
             {tab === "none" && <input type="hidden" name="t" value="none" />}
+            {all && <input type="hidden" name="all" value="1" />}
             <input name="q" defaultValue={q} placeholder="取引先名・現場名で検索" className={FIELD} />
           </form>
           {/* 🔴 12/16 柴山「ボタンが小さすぎる」→ 下の小さなリンクから、検索の横のボタンへ */}
@@ -108,14 +117,26 @@ export default async function RatesPage({
           </div>
         ) : (
           <div className="border-b border-slate-100 px-3 py-1.5 text-xs font-medium leading-snug text-slate-500">
-            得意先マスタにあって、単価がまだ1件も無い取引先。押すと右に開き、［単価を変える］で付けられます。
+            <p>
+              単価がまだ1件も無い取引先
+              {all ? "（配置の無い取引先も含む全件）" : `のうち、${dateLabel(data.edit!.recentSince)} 以降に配置があるもの`}
+              。押すと右に開き、［単価を変える］で付けられます。
+            </p>
+            {(all || data.edit!.unratedHidden > 0) && (
+              <Link
+                href={href(q, openId ?? undefined, "none", !all)}
+                className="mt-1 inline-block text-indigo-600 transition-all duration-150 ease-in-out hover:text-indigo-800 hover:underline"
+              >
+                {all ? "最近配置のある取引先だけにする" : `配置の無い取引先も出す（ほか ${data.edit!.unratedHidden} 社）`}
+              </Link>
+            )}
           </div>
         )}
         <ul className="min-h-0 flex-1 overflow-y-auto">
           {groups.map((g) => (
             <KanaGroup
               // 🔴 検索語・タブが変わったら作り直す（開閉を初期値に戻す）
-              key={`${tab}|${q}|${g.label}`}
+              key={`${tab}|${all}|${q}|${g.label}`}
               label={g.label}
               count={g.items.length}
               initialOpen={!!q || g.items.some((c) => c.customerId === openId)}
@@ -124,8 +145,8 @@ export default async function RatesPage({
                 ? (g.items as RateCustomerSummary[]).map((c) => (
                     <CustomerItem key={c.customerId} c={c} q={q} active={c.customerId === openId} />
                   ))
-                : g.items.map((c) => (
-                    <UnratedItem key={c.customerId} c={c} q={q} active={c.customerId === openId} />
+                : (g.items as typeof unrated).map((c) => (
+                    <UnratedItem key={c.customerId} c={c} q={q} all={all} active={c.customerId === openId} />
                   ))}
             </KanaGroup>
           ))}
@@ -134,7 +155,9 @@ export default async function RatesPage({
               {tab === "none"
                 ? q
                   ? `「${q}」に当たる単価なしの取引先はありません。`
-                  : "単価の無い取引先はありません。"
+                  : all
+                    ? "単価の無い取引先はありません。"
+                    : "最近配置があって単価の無い取引先はありません。"
                 : data.empty
                   ? "単価がまだ1件も入っていません（移し替えの前です）。"
                   : `「${q}」に当たる取引先・現場がありません。`}
@@ -195,24 +218,30 @@ function TabLink({ label, count, on, to }: { label: string; count: number; on: b
 function UnratedItem({
   c,
   q,
+  all,
   active,
 }: {
-  c: { customerId: string; name: string };
+  c: { customerId: string; name: string; lastWorkDate: string | null };
   q: string;
+  all: boolean;
   active: boolean;
 }) {
   return (
     <li>
       <Link
-        href={href(q, c.customerId, "none")}
+        href={href(q, c.customerId, "none", all)}
         className={[
-          "block truncate border-b border-l-2 border-b-slate-100 px-3 py-1.5 text-[13px] transition-all duration-150 ease-in-out",
+          "flex items-baseline gap-2 border-b border-l-2 border-b-slate-100 px-3 py-1.5 text-[13px] transition-all duration-150 ease-in-out",
           active
             ? "border-l-indigo-600 bg-indigo-50 font-semibold text-indigo-700"
             : "border-l-transparent text-slate-900 hover:bg-slate-50",
         ].join(" ")}
       >
-        {c.name}
+        <span className="min-w-0 flex-1 truncate">{c.name}</span>
+        {/* 最後の配置日。付ける順の目安（最近まで現場がある取引先から） */}
+        <span className="shrink-0 text-[11px] font-medium tabular-nums text-slate-500">
+          {c.lastWorkDate ? `最終 ${c.lastWorkDate.slice(5).replace("-", "/")}` : ""}
+        </span>
       </Link>
     </li>
   );

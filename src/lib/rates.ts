@@ -12,7 +12,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/fetch-all";
-import { compareByKana, todayInJst } from "@/lib/board-format";
+import { addDays, compareByKana, todayInJst } from "@/lib/board-format";
 
 export * from "@/lib/rate-labels";
 import { headlineOf, type RateCard, type RateCardItem } from "@/lib/rate-labels";
@@ -130,7 +130,11 @@ export type RatesPageData = {
      * 単価がまだ1件も無い得意先（左の［単価なし］タブ・2026-12-18）。フリガナ順・検索語で絞ったもの。
      * 🔴 得意先マスタに足せばここに出る＝単価の側で取引先を別に登録しない
      */
-    unrated: { customerId: string; name: string; nameKana: string | null }[];
+    unrated: { customerId: string; name: string; nameKana: string | null; lastWorkDate: string | null }[];
+    /** 配置が無いため unrated から外した数（［配置の無い取引先も出す］で出る） */
+    unratedHidden: number;
+    /** 「最近の配置」とみなす始まりの日 */
+    recentSince: string;
   } | null;
 };
 
@@ -163,6 +167,8 @@ export async function getRatesPageData(params: {
   editable?: boolean;
   /** 指定が無いとき一覧の先頭を開くか（［単価なし］タブでは開かない） */
   openFirst?: boolean;
+  /** ［単価なし］に配置の無い取引先も出すか（既定は最近配置のある取引先だけ） */
+  unratedAll?: boolean;
 }): Promise<RatesPageData> {
   const supabase = await createClient();
   const today = todayInJst();
@@ -252,20 +258,48 @@ export async function getRatesPageData(params: {
 
   let edit: RatesPageData["edit"] = null;
   if (params.editable) {
-    const custRes = await fetchAll<{ id: string; name: string; name_kana: string | null }>((from, to) =>
-      supabase.from("customers").select("id, name, name_kana").order("id").range(from, to),
-    );
+    // 🔴 ［単価なし］は既定で「最近配置のある取引先」だけ（12/18 柴山・案1）。
+    //   得意先マスタは ShiftMax の全件（約600社・昔の取引先も入る）で、取引終了の印が無いため。
+    //   期間は6か月：本番の配置は 7〜9月の取り込み＋お試し中の入力で、3か月だと取り込み分がほぼ外れる
+    const recentSince = addDays(today, -183);
+    const [custRes, siteRes, shiftRes] = await Promise.all([
+      fetchAll<{ id: string; name: string; name_kana: string | null }>((from, to) =>
+        supabase.from("customers").select("id, name, name_kana").order("id").range(from, to),
+      ),
+      fetchAll<{ id: string; customer_id: string | null }>((from, to) =>
+        supabase.from("sites").select("id, customer_id").order("id").range(from, to),
+      ),
+      fetchAll<{ site_id: string; work_date: string }>((from, to) =>
+        supabase.from("shifts").select("site_id, work_date").gte("work_date", recentSince).order("id").range(from, to),
+      ),
+    ]);
     if (custRes.error) throw new Error(`得意先の取得に失敗しました: ${custRes.error.message}`);
+    if (siteRes.error) throw new Error(`現場の取得に失敗しました: ${siteRes.error.message}`);
+    if (shiftRes.error) throw new Error(`配置の取得に失敗しました: ${shiftRes.error.message}`);
+
+    // 取引先ごとの最後の配置日（枠 → 現場 → 取引先）
+    const customerOfSite = new Map(siteRes.data.map((x) => [x.id, x.customer_id]));
+    const lastWork = new Map<string, string>();
+    for (const sh of shiftRes.data) {
+      const cid = customerOfSite.get(sh.site_id);
+      if (!cid) continue;
+      const prev = lastWork.get(cid);
+      if (!prev || sh.work_date > prev) lastWork.set(cid, sh.work_date);
+    }
+    const unratedAll = custRes.data
+      .filter((c) => !byCustomer.has(c.id))
+      .filter((c) => !q || c.name.includes(q) || (c.name_kana ?? "").includes(q))
+      .sort((a, b) => compareByKana(a, b))
+      .map((c) => ({ customerId: c.id, name: c.name, nameKana: c.name_kana, lastWorkDate: lastWork.get(c.id) ?? null }));
+    const unrated = params.unratedAll ? unratedAll : unratedAll.filter((c) => c.lastWorkDate);
     edit = {
       cardOptions: [...cards.values()]
         .filter((c) => c.status === "active")
         .map((c) => ({ id: c.id, name: c.name, headline: headlineOf(c) }))
         .sort((a, b) => a.name.localeCompare(b.name, "ja")),
-      unrated: custRes.data
-        .filter((c) => !byCustomer.has(c.id))
-        .filter((c) => !q || c.name.includes(q) || (c.name_kana ?? "").includes(q))
-        .sort((a, b) => compareByKana(a, b))
-        .map((c) => ({ customerId: c.id, name: c.name, nameKana: c.name_kana })),
+      unrated,
+      unratedHidden: unratedAll.length - unrated.length,
+      recentSince,
     };
   }
 
