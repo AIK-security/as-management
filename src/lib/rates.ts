@@ -120,14 +120,14 @@ export type UnratedCustomer = {
   name: string;
   nameKana: string | null;
   lastWorkDate: string | null;
-  /** 「単価は付けない」の理由のメモ（印のあるものだけ。表示は exempt のときだけ） */
+  /** 「単価不要」の理由のメモ（印のあるものだけ。表示は exempt のときだけ） */
   exemptNote: string | null;
 };
 
 /**
  * ［単価なし］の見せ方（2026-12-18）
- *   worked＝配置が1件でもある取引先（既定）／all＝配置の無い取引先も／exempt＝「単価は付けない」にした取引先
- *   🔴 印の付いた取引先は worked・all に出さない（［戻す］まで出し直さない・柴山）
+ *   worked＝配置が1件でもある取引先（既定）／all＝配置の無い取引先も／exempt＝「単価不要」にした取引先
+ *   🔴 印の付いた取引先は worked・all に出さない（［解除］まで出し直さない・柴山）
  */
 export type UnratedView = "worked" | "all" | "exempt";
 
@@ -150,9 +150,9 @@ export type RatesPageData = {
     unrated: UnratedCustomer[];
     /** 配置が無いため既定の一覧から外した数（［配置の無い取引先も出す］で出る） */
     unratedHidden: number;
-    /** 「単価は付けない」の印を付けた取引先（単価が無いもの）の数 */
+    /** 「単価不要」の印を付けた取引先（単価が無いもの）の数 */
     exemptedCount: number;
-    /** 印の中身（取引先 id → 理由のメモ）。右側で［戻す］を出すため */
+    /** 印の中身（取引先 id → 理由のメモ）。右側で［解除］を出すため */
     exemptions: Record<string, string | null>;
   } | null;
 };
@@ -293,7 +293,7 @@ export async function getRatesPageData(params: {
     ]);
     if (custRes.error) throw new Error(`得意先の取得に失敗しました: ${custRes.error.message}`);
     if (workRes.error) throw new Error(`配置の取得に失敗しました: ${workRes.error.message}`);
-    if (exemptRes.error) throw new Error(`「単価は付けない」の取得に失敗しました: ${exemptRes.error.message}`);
+    if (exemptRes.error) throw new Error(`「単価不要」の取得に失敗しました: ${exemptRes.error.message}`);
 
     const lastWork = new Map(workRes.data.map((x) => [x.customer_id, x.last_work_date]));
     const exemptions = new Map(exemptRes.data.map((x) => [x.customer_id, x.note]));

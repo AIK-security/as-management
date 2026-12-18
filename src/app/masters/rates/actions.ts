@@ -309,8 +309,8 @@ export async function saveCustomerBilling(input: {
 }
 
 /**
- * 「単価は付けない」の印を付ける／外す（2026-12-18）。
- * 🔴 印の付いた取引先は［単価なし］に出ない。新しい案件が入っても［戻す］まで出し直さない（柴山）
+ * 「単価不要」の印を付ける／外す（2026-12-18）。
+ * 🔴 印の付いた取引先は［単価なし］に出ない。新しい案件が入っても［解除］まで出し直さない（柴山）
  */
 export async function setRateExemption(input: {
   customerId: string;

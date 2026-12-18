@@ -124,7 +124,7 @@ export default async function RatesPage({
             <p>
               {view === "worked" && "単価がまだ1件も無い取引先のうち、配置があるもの。"}
               {view === "all" && "単価がまだ1件も無い取引先（配置の無い取引先も含む）。"}
-              {view === "exempt" && "「単価は付けない」にした取引先。開いて［戻す］で一覧に戻せます。"}
+              {view === "exempt" && "単価不要にした取引先。開いて［解除］で一覧に戻せます。"}
               {view !== "exempt" && "押すと右に開き、［単価を変える］で付けられます。"}
             </p>
             <div className="mt-1 flex flex-col items-start gap-0.5">
@@ -138,7 +138,7 @@ export default async function RatesPage({
               {view !== "exempt" && data.edit!.exemptedCount > 0 && (
                 <ViewLink
                   to={href(q, openId ?? undefined, "none", "exempt")}
-                  label={`付けないにした取引先（${data.edit!.exemptedCount} 社）`}
+                  label={`単価不要の取引先（${data.edit!.exemptedCount} 社）`}
                 />
               )}
             </div>
@@ -168,7 +168,7 @@ export default async function RatesPage({
                 ? q
                   ? `「${q}」に当たる単価なしの取引先はありません。`
                   : view === "exempt"
-                    ? "「単価は付けない」にした取引先はありません。"
+                    ? "単価不要にした取引先はありません。"
                     : view === "all"
                       ? "単価の無い取引先はありません。"
                       : "配置があって単価の無い取引先はありません。"

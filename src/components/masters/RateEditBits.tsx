@@ -167,8 +167,8 @@ export function RateAssignmentDeleteButton({ id }: { id: string }) {
 }
 
 /**
- * 「単価は付けない」の印（2026-12-18）。単価の無い取引先を開いたときだけ出す。
- * 🔴 付けると［単価なし］から消える。［戻す］まで、新しい案件が入っても出し直さない
+ * 「単価不要」の印（2026-12-18・呼び名は柴山が選んだ）。単価の無い取引先を開いたときだけ出す。
+ * 🔴 付けると［単価なし］から消える。［解除］まで、新しい案件が入っても出し直さない
  */
 export function RateExemptionControl({
   customerId,
@@ -200,10 +200,10 @@ export function RateExemptionControl({
     return (
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] text-slate-700">
-          <span className="rounded bg-slate-200 px-1.5 text-[11px] font-semibold text-slate-600">単価は付けない</span>
+          <span className="rounded bg-slate-200 px-1.5 text-[11px] font-semibold text-slate-600">単価不要</span>
           <span className="min-w-0 flex-1">{exemption.note ?? "（理由のメモなし）"}</span>
           <button type="button" className={BTN} disabled={pending} onClick={() => run(false)}>
-            {pending ? "…" : "戻す"}
+            {pending ? "…" : "解除"}
           </button>
         </div>
         {error && <Notice kind="error">{error}</Notice>}
@@ -214,7 +214,7 @@ export function RateExemptionControl({
   if (!open) {
     return (
       <button type="button" className={BTN} onClick={() => setOpen(true)}>
-        単価は付けない
+        単価不要にする
       </button>
     );
   }
@@ -228,7 +228,7 @@ export function RateExemptionControl({
       className="flex flex-col gap-2 rounded-md border border-slate-200 p-2"
     >
       <p className="text-[12px] leading-snug text-slate-500">
-        ［単価なし］の一覧に出なくなります。新しい案件が入っても、［戻す］まで出ません。
+        ［単価なし］の一覧に出なくなります。新しい案件が入っても、［解除］するまで出ません。
       </p>
       <Field label="理由のメモ（任意）">
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：社内研修のため" className={FIELD} />
@@ -236,7 +236,7 @@ export function RateExemptionControl({
       {error && <Notice kind="error">{error}</Notice>}
       <div className="flex gap-2">
         <button type="submit" disabled={pending} className={PRIMARY}>
-          {pending ? "…" : "付けないにする"}
+          {pending ? "…" : "単価不要にする"}
         </button>
         <button type="button" className={BTN} onClick={() => setOpen(false)}>
           やめる
