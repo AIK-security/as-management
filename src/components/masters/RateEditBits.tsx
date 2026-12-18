@@ -5,7 +5,7 @@
 "use client";
 
 import { useState } from "react";
-import { addRateAssignment, deleteRateAssignment } from "@/app/masters/rates/actions";
+import { addRateAssignment, deleteRateAssignment, setRateExemption } from "@/app/masters/rates/actions";
 import { callAction } from "@/lib/action-call";
 import { FIELD, Field, Notice } from "@/components/masters/FormBits";
 import type { RateCardOption } from "@/lib/rates";
@@ -163,5 +163,85 @@ export function RateAssignmentDeleteButton({ id }: { id: string }) {
         やめる
       </button>
     </span>
+  );
+}
+
+/**
+ * 「単価は付けない」の印（2026-12-18）。単価の無い取引先を開いたときだけ出す。
+ * 🔴 付けると［単価なし］から消える。［戻す］まで、新しい案件が入っても出し直さない
+ */
+export function RateExemptionControl({
+  customerId,
+  exemption,
+}: {
+  customerId: string;
+  /** 付いていればその中身。null なら付いていない */
+  exemption: { note: string | null } | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(exempt: boolean) {
+    setPending(true);
+    setError(null);
+    const r = await callAction(() => setRateExemption({ customerId, exempt, note }));
+    setPending(false);
+    if (!r.ok) {
+      setError(r.message);
+      return;
+    }
+    setOpen(false);
+    setNote("");
+  }
+
+  if (exemption) {
+    return (
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] text-slate-700">
+          <span className="rounded bg-slate-200 px-1.5 text-[11px] font-semibold text-slate-600">単価は付けない</span>
+          <span className="min-w-0 flex-1">{exemption.note ?? "（理由のメモなし）"}</span>
+          <button type="button" className={BTN} disabled={pending} onClick={() => run(false)}>
+            {pending ? "…" : "戻す"}
+          </button>
+        </div>
+        {error && <Notice kind="error">{error}</Notice>}
+      </div>
+    );
+  }
+
+  if (!open) {
+    return (
+      <button type="button" className={BTN} onClick={() => setOpen(true)}>
+        単価は付けない
+      </button>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run(true);
+      }}
+      className="flex flex-col gap-2 rounded-md border border-slate-200 p-2"
+    >
+      <p className="text-[12px] leading-snug text-slate-500">
+        ［単価なし］の一覧に出なくなります。新しい案件が入っても、［戻す］まで出ません。
+      </p>
+      <Field label="理由のメモ（任意）">
+        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：社内研修のため" className={FIELD} />
+      </Field>
+      {error && <Notice kind="error">{error}</Notice>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={pending} className={PRIMARY}>
+          {pending ? "…" : "付けないにする"}
+        </button>
+        <button type="button" className={BTN} onClick={() => setOpen(false)}>
+          やめる
+        </button>
+      </div>
+    </form>
   );
 }

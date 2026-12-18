@@ -17,14 +17,16 @@ import {
   type RateCustomerDetail,
   type RateCardOption,
   type RateCustomerSummary,
+  type UnratedCustomer,
+  type UnratedView,
 } from "@/lib/rates";
 import { RateCardGrid, yen } from "@/components/masters/RateCardGrid";
-import { RateAssignForm, RateAssignmentDeleteButton } from "@/components/masters/RateEditBits";
+import { RateAssignForm, RateAssignmentDeleteButton, RateExemptionControl } from "@/components/masters/RateEditBits";
 import { KanaGroup } from "@/components/masters/KanaGroup";
 import { BillingInfo, ContactsTable, ExtraChargesTable } from "@/components/masters/RateExtrasEdit";
 
 /** 書き換えられる人（事務・管理者）にだけ渡すもの。null なら見るだけ */
-type EditCtx = { cards: RateCardOption[]; today: string } | null;
+type EditCtx = { cards: RateCardOption[]; today: string; exemptions: Record<string, string | null> } | null;
 
 const ACTION = "/masters/rates";
 
@@ -41,10 +43,10 @@ const FIELD =
 /** 左の一覧のタブ。rated＝単価あり（既定）／none＝単価なし（書き換えられる人だけ・2026-12-18） */
 type Tab = "rated" | "none";
 
-function href(q: string, c?: string, tab: Tab = "rated", all = false) {
+function href(q: string, c?: string, tab: Tab = "rated", view: UnratedView = "worked") {
   const p = new URLSearchParams();
   if (tab === "none") p.set("t", "none");
-  if (tab === "none" && all) p.set("all", "1");
+  if (tab === "none" && view !== "worked") p.set("v", view);
   if (q) p.set("q", q);
   if (c) p.set("c", c);
   const s = p.toString();
@@ -59,7 +61,7 @@ function dateLabel(d: string) {
 export default async function RatesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; c?: string; t?: string; all?: string }>;
+  searchParams: Promise<{ q?: string; c?: string; t?: string; v?: string }>;
 }) {
   const { profile } = await requireStaff();
   const editable = canEditRates(profile);
@@ -67,16 +69,18 @@ export default async function RatesPage({
   const q = (sp.q ?? "").trim();
   // 🔴 ［単価なし］は書き換えられる人（事務・管理者）だけ（12/18 柴山）。管制は付けられないので見ても使い道がない
   const tab: Tab = editable && sp.t === "none" ? "none" : "rated";
-  const all = tab === "none" && sp.all === "1";
+  const view: UnratedView = tab === "none" && (sp.v === "all" || sp.v === "exempt") ? sp.v : "worked";
   const data = await getRatesPageData({
     q,
     customerId: sp.c ?? null,
     editable,
     openFirst: tab === "rated",
-    unratedAll: all,
+    unratedView: view,
   });
   const openId = data.detail?.customer.id ?? null;
-  const edit: EditCtx = data.edit ? { cards: data.edit.cardOptions, today: data.today } : null;
+  const edit: EditCtx = data.edit
+    ? { cards: data.edit.cardOptions, today: data.today, exemptions: data.edit.exemptions }
+    : null;
   const unrated = data.edit?.unrated ?? [];
 
   // 🔴 あかさたなで区切り、既定は全部閉じる（12/18 柴山）。開いている取引先の行と、検索に当たった行だけ開いて出す
@@ -91,7 +95,7 @@ export default async function RatesPage({
         <div className="flex gap-2 border-b border-slate-200 p-2">
           <form action={ACTION} className="min-w-0 flex-1">
             {tab === "none" && <input type="hidden" name="t" value="none" />}
-            {all && <input type="hidden" name="all" value="1" />}
+            {view !== "worked" && <input type="hidden" name="v" value={view} />}
             <input name="q" defaultValue={q} placeholder="取引先名・現場名で検索" className={FIELD} />
           </form>
           {/* 🔴 12/16 柴山「ボタンが小さすぎる」→ 下の小さなリンクから、検索の横のボタンへ */}
@@ -118,25 +122,33 @@ export default async function RatesPage({
         ) : (
           <div className="border-b border-slate-100 px-3 py-1.5 text-xs font-medium leading-snug text-slate-500">
             <p>
-              単価がまだ1件も無い取引先
-              {all ? "（配置の無い取引先も含む全件）" : `のうち、${dateLabel(data.edit!.recentSince)} 以降に配置があるもの`}
-              。押すと右に開き、［単価を変える］で付けられます。
+              {view === "worked" && "単価がまだ1件も無い取引先のうち、配置があるもの。"}
+              {view === "all" && "単価がまだ1件も無い取引先（配置の無い取引先も含む）。"}
+              {view === "exempt" && "「単価は付けない」にした取引先。開いて［戻す］で一覧に戻せます。"}
+              {view !== "exempt" && "押すと右に開き、［単価を変える］で付けられます。"}
             </p>
-            {(all || data.edit!.unratedHidden > 0) && (
-              <Link
-                href={href(q, openId ?? undefined, "none", !all)}
-                className="mt-1 inline-block text-indigo-600 transition-all duration-150 ease-in-out hover:text-indigo-800 hover:underline"
-              >
-                {all ? "最近配置のある取引先だけにする" : `配置の無い取引先も出す（ほか ${data.edit!.unratedHidden} 社）`}
-              </Link>
-            )}
+            <div className="mt-1 flex flex-col items-start gap-0.5">
+              {view !== "worked" && <ViewLink to={href(q, openId ?? undefined, "none", "worked")} label="配置のある取引先に戻る" />}
+              {view === "worked" && data.edit!.unratedHidden > 0 && (
+                <ViewLink
+                  to={href(q, openId ?? undefined, "none", "all")}
+                  label={`配置の無い取引先も出す（ほか ${data.edit!.unratedHidden} 社）`}
+                />
+              )}
+              {view !== "exempt" && data.edit!.exemptedCount > 0 && (
+                <ViewLink
+                  to={href(q, openId ?? undefined, "none", "exempt")}
+                  label={`付けないにした取引先（${data.edit!.exemptedCount} 社）`}
+                />
+              )}
+            </div>
           </div>
         )}
         <ul className="min-h-0 flex-1 overflow-y-auto">
           {groups.map((g) => (
             <KanaGroup
               // 🔴 検索語・タブが変わったら作り直す（開閉を初期値に戻す）
-              key={`${tab}|${all}|${q}|${g.label}`}
+              key={`${tab}|${view}|${q}|${g.label}`}
               label={g.label}
               count={g.items.length}
               initialOpen={!!q || g.items.some((c) => c.customerId === openId)}
@@ -145,8 +157,8 @@ export default async function RatesPage({
                 ? (g.items as RateCustomerSummary[]).map((c) => (
                     <CustomerItem key={c.customerId} c={c} q={q} active={c.customerId === openId} />
                   ))
-                : (g.items as typeof unrated).map((c) => (
-                    <UnratedItem key={c.customerId} c={c} q={q} all={all} active={c.customerId === openId} />
+                : (g.items as UnratedCustomer[]).map((c) => (
+                    <UnratedItem key={c.customerId} c={c} q={q} view={view} active={c.customerId === openId} />
                   ))}
             </KanaGroup>
           ))}
@@ -155,9 +167,11 @@ export default async function RatesPage({
               {tab === "none"
                 ? q
                   ? `「${q}」に当たる単価なしの取引先はありません。`
-                  : all
-                    ? "単価の無い取引先はありません。"
-                    : "最近配置があって単価の無い取引先はありません。"
+                  : view === "exempt"
+                    ? "「単価は付けない」にした取引先はありません。"
+                    : view === "all"
+                      ? "単価の無い取引先はありません。"
+                      : "配置があって単価の無い取引先はありません。"
                 : data.empty
                   ? "単価がまだ1件も入っていません（移し替えの前です）。"
                   : `「${q}」に当たる取引先・現場がありません。`}
@@ -215,21 +229,29 @@ function TabLink({ label, count, on, to }: { label: string; count: number; on: b
   );
 }
 
+function ViewLink({ to, label }: { to: string; label: string }) {
+  return (
+    <Link href={to} className="text-indigo-600 transition-all duration-150 ease-in-out hover:text-indigo-800 hover:underline">
+      {label}
+    </Link>
+  );
+}
+
 function UnratedItem({
   c,
   q,
-  all,
+  view,
   active,
 }: {
-  c: { customerId: string; name: string; lastWorkDate: string | null };
+  c: UnratedCustomer;
   q: string;
-  all: boolean;
+  view: UnratedView;
   active: boolean;
 }) {
   return (
     <li>
       <Link
-        href={href(q, c.customerId, "none", all)}
+        href={href(q, c.customerId, "none", view)}
         className={[
           "flex items-baseline gap-2 border-b border-l-2 border-b-slate-100 px-3 py-1.5 text-[13px] transition-all duration-150 ease-in-out",
           active
@@ -237,10 +259,15 @@ function UnratedItem({
             : "border-l-transparent text-slate-900 hover:bg-slate-50",
         ].join(" ")}
       >
-        <span className="min-w-0 flex-1 truncate">{c.name}</span>
+        <span className="min-w-0 flex-1 truncate">
+          {c.name}
+          {view === "exempt" && c.exemptNote && (
+            <span className="ml-1.5 text-[11px] font-medium text-slate-400">{c.exemptNote}</span>
+          )}
+        </span>
         {/* 最後の配置日。付ける順の目安（最近まで現場がある取引先から） */}
         <span className="shrink-0 text-[11px] font-medium tabular-nums text-slate-500">
-          {c.lastWorkDate ? `最終 ${c.lastWorkDate.slice(5).replace("-", "/")}` : ""}
+          {c.lastWorkDate ? `最終 ${c.lastWorkDate.replaceAll("-", "/")}` : ""}
         </span>
       </Link>
     </li>
@@ -344,6 +371,16 @@ function CustomerDetail({ d, edit }: { d: RateCustomerDetail; edit: EditCtx }) {
               ? "取引先全体の単価はありません。下の現場ごとの単価を見てください。"
               : "今日の時点で効いている単価はありません。"}
           </p>
+        )}
+        {/* 🔴 単価が1件も無い取引先だけ。付けると［単価なし］から外れる（12/18） */}
+        {edit && d.history.length === 0 && d.sites.length === 0 && (
+          <div className="mt-2">
+            <RateExemptionControl
+              key={c.id}
+              customerId={c.id}
+              exemption={c.id in edit.exemptions ? { note: edit.exemptions[c.id] } : null}
+            />
+          </div>
         )}
         {upcoming.length > 0 && (
           <p className="mt-2 text-[13px] text-amber-700">

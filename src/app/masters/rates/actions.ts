@@ -307,3 +307,30 @@ export async function saveCustomerBilling(input: {
   refresh();
   return { ok: true };
 }
+
+/**
+ * 「単価は付けない」の印を付ける／外す（2026-12-18）。
+ * 🔴 印の付いた取引先は［単価なし］に出ない。新しい案件が入っても［戻す］まで出し直さない（柴山）
+ */
+export async function setRateExemption(input: {
+  customerId: string;
+  exempt: boolean;
+  note: string;
+}): Promise<RateActionResult> {
+  await requireRole("office", "admin");
+  const supabase = await createClient();
+  if (input.exempt) {
+    const { error } = await supabase
+      .from("rate_exemptions")
+      .upsert({ customer_id: input.customerId, note: input.note.trim() || null });
+    if (error) {
+      if (error.code === "42501") return { ok: false, message: "単価を書き換える権限がありません。" };
+      return { ok: false, message: `印を付けられませんでした（${error.message}）` };
+    }
+  } else {
+    const { error } = await supabase.from("rate_exemptions").delete().eq("customer_id", input.customerId);
+    if (error) return { ok: false, message: `戻せませんでした（${error.message}）` };
+  }
+  refresh();
+  return { ok: true };
+}

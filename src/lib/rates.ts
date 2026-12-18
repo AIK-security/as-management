@@ -12,7 +12,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/fetch-all";
-import { addDays, compareByKana, todayInJst } from "@/lib/board-format";
+import { compareByKana, todayInJst } from "@/lib/board-format";
 
 export * from "@/lib/rate-labels";
 import { headlineOf, type RateCard, type RateCardItem } from "@/lib/rate-labels";
@@ -114,6 +114,23 @@ export type RateCustomerDetail = {
   siteOptions: { id: string; name: string }[];
 };
 
+/** ［単価なし］の1行 */
+export type UnratedCustomer = {
+  customerId: string;
+  name: string;
+  nameKana: string | null;
+  lastWorkDate: string | null;
+  /** 「単価は付けない」の理由のメモ（印のあるものだけ。表示は exempt のときだけ） */
+  exemptNote: string | null;
+};
+
+/**
+ * ［単価なし］の見せ方（2026-12-18）
+ *   worked＝配置が1件でもある取引先（既定）／all＝配置の無い取引先も／exempt＝「単価は付けない」にした取引先
+ *   🔴 印の付いた取引先は worked・all に出さない（［戻す］まで出し直さない・柴山）
+ */
+export type UnratedView = "worked" | "all" | "exempt";
+
 /** ［単価を変える］で選べる単価表（使用中のもの） */
 export type RateCardOption = { id: string; name: string; headline: number | null };
 
@@ -130,11 +147,13 @@ export type RatesPageData = {
      * 単価がまだ1件も無い得意先（左の［単価なし］タブ・2026-12-18）。フリガナ順・検索語で絞ったもの。
      * 🔴 得意先マスタに足せばここに出る＝単価の側で取引先を別に登録しない
      */
-    unrated: { customerId: string; name: string; nameKana: string | null; lastWorkDate: string | null }[];
-    /** 配置が無いため unrated から外した数（［配置の無い取引先も出す］で出る） */
+    unrated: UnratedCustomer[];
+    /** 配置が無いため既定の一覧から外した数（［配置の無い取引先も出す］で出る） */
     unratedHidden: number;
-    /** 「最近の配置」とみなす始まりの日 */
-    recentSince: string;
+    /** 「単価は付けない」の印を付けた取引先（単価が無いもの）の数 */
+    exemptedCount: number;
+    /** 印の中身（取引先 id → 理由のメモ）。右側で［戻す］を出すため */
+    exemptions: Record<string, string | null>;
   } | null;
 };
 
@@ -167,8 +186,8 @@ export async function getRatesPageData(params: {
   editable?: boolean;
   /** 指定が無いとき一覧の先頭を開くか（［単価なし］タブでは開かない） */
   openFirst?: boolean;
-  /** ［単価なし］に配置の無い取引先も出すか（既定は最近配置のある取引先だけ） */
-  unratedAll?: boolean;
+  /** ［単価なし］の見せ方 */
+  unratedView?: UnratedView;
 }): Promise<RatesPageData> {
   const supabase = await createClient();
   const today = todayInJst();
@@ -258,48 +277,51 @@ export async function getRatesPageData(params: {
 
   let edit: RatesPageData["edit"] = null;
   if (params.editable) {
-    // 🔴 ［単価なし］は既定で「最近配置のある取引先」だけ（12/18 柴山・案1）。
+    // 🔴 ［単価なし］は既定で「配置が1件でもある取引先」だけ（12/18 柴山・案A）。
     //   得意先マスタは ShiftMax の全件（約600社・昔の取引先も入る）で、取引終了の印が無いため。
-    //   期間は6か月：本番の配置は 7〜9月の取り込み＋お試し中の入力で、3か月だと取り込み分がほぼ外れる
-    const recentSince = addDays(today, -183);
-    const [custRes, siteRes, shiftRes] = await Promise.all([
+    //   期間で切らない：管制の入力が止まっても一覧が空にならない（6か月で切ると春に取り込み分が全部外れる）
+    const [custRes, workRes, exemptRes] = await Promise.all([
       fetchAll<{ id: string; name: string; name_kana: string | null }>((from, to) =>
         supabase.from("customers").select("id, name, name_kana").order("id").range(from, to),
       ),
-      fetchAll<{ id: string; customer_id: string | null }>((from, to) =>
-        supabase.from("sites").select("id, customer_id").order("id").range(from, to),
+      fetchAll<{ customer_id: string; last_work_date: string }>((from, to) =>
+        supabase.from("customer_last_work").select("customer_id, last_work_date").order("customer_id").range(from, to),
       ),
-      fetchAll<{ site_id: string; work_date: string }>((from, to) =>
-        supabase.from("shifts").select("site_id, work_date").gte("work_date", recentSince).order("id").range(from, to),
+      fetchAll<{ customer_id: string; note: string | null }>((from, to) =>
+        supabase.from("rate_exemptions").select("customer_id, note").order("customer_id").range(from, to),
       ),
     ]);
     if (custRes.error) throw new Error(`得意先の取得に失敗しました: ${custRes.error.message}`);
-    if (siteRes.error) throw new Error(`現場の取得に失敗しました: ${siteRes.error.message}`);
-    if (shiftRes.error) throw new Error(`配置の取得に失敗しました: ${shiftRes.error.message}`);
+    if (workRes.error) throw new Error(`配置の取得に失敗しました: ${workRes.error.message}`);
+    if (exemptRes.error) throw new Error(`「単価は付けない」の取得に失敗しました: ${exemptRes.error.message}`);
 
-    // 取引先ごとの最後の配置日（枠 → 現場 → 取引先）
-    const customerOfSite = new Map(siteRes.data.map((x) => [x.id, x.customer_id]));
-    const lastWork = new Map<string, string>();
-    for (const sh of shiftRes.data) {
-      const cid = customerOfSite.get(sh.site_id);
-      if (!cid) continue;
-      const prev = lastWork.get(cid);
-      if (!prev || sh.work_date > prev) lastWork.set(cid, sh.work_date);
-    }
-    const unratedAll = custRes.data
+    const lastWork = new Map(workRes.data.map((x) => [x.customer_id, x.last_work_date]));
+    const exemptions = new Map(exemptRes.data.map((x) => [x.customer_id, x.note]));
+    const pool: UnratedCustomer[] = custRes.data
       .filter((c) => !byCustomer.has(c.id))
       .filter((c) => !q || c.name.includes(q) || (c.name_kana ?? "").includes(q))
       .sort((a, b) => compareByKana(a, b))
-      .map((c) => ({ customerId: c.id, name: c.name, nameKana: c.name_kana, lastWorkDate: lastWork.get(c.id) ?? null }));
-    const unrated = params.unratedAll ? unratedAll : unratedAll.filter((c) => c.lastWorkDate);
+      .map((c) => ({
+        customerId: c.id,
+        name: c.name,
+        nameKana: c.name_kana,
+        lastWorkDate: lastWork.get(c.id) ?? null,
+        exemptNote: exemptions.get(c.id) ?? null,
+      }));
+    const notExempt = pool.filter((c) => !exemptions.has(c.customerId));
+    const exempted = pool.filter((c) => exemptions.has(c.customerId));
+    const worked = notExempt.filter((c) => c.lastWorkDate);
+    const view = params.unratedView ?? "worked";
+    const unrated = view === "all" ? notExempt : view === "exempt" ? exempted : worked;
     edit = {
       cardOptions: [...cards.values()]
         .filter((c) => c.status === "active")
         .map((c) => ({ id: c.id, name: c.name, headline: headlineOf(c) }))
         .sort((a, b) => a.name.localeCompare(b.name, "ja")),
       unrated,
-      unratedHidden: unratedAll.length - unrated.length,
-      recentSince,
+      unratedHidden: notExempt.length - worked.length,
+      exemptedCount: exempted.length,
+      exemptions: Object.fromEntries(exemptions),
     };
   }
 
