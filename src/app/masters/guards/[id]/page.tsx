@@ -3,10 +3,10 @@
 // 🔴 現場（S-10）と同じ構成にする：本体の編集＋関連（資格・連絡先）を1画面に置く。
 //   隊員を開いたのに資格を直すのに別画面へ行かせると、管制の手が止まる。
 //
-// 🔴 編集できるのは管制・管理者（RLS も can_edit()）。事務は閲覧のみ。
+// 🔴 編集できるのは［隊員・NG を編集］の権限を持つ人（RLS も同じ）
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { canEdit, requireStaff } from "@/lib/auth";
+import { can, requireStaff } from "@/lib/auth";
 import { todayInJst } from "@/lib/board";
 import {
   countGuardRefs,
@@ -40,7 +40,7 @@ export default async function GuardDetailPage({
     getGuardContacts(id),
     getGuardAssignments(id),
   ]);
-  const editable = canEdit(profile);
+  const editable = can(profile, "guards");
   const today = todayInJst();
 
   return (
@@ -92,7 +92,7 @@ export default async function GuardDetailPage({
         ) : (
           <div className="flex flex-col gap-3">
             <p className="rounded-md border border-slate-200 bg-white px-3 py-2 text-[13px] text-slate-600">
-              閲覧のみの権限です。編集は管制・管理者が行います。
+              閲覧のみの権限です。変えたいときは管理者に伝えてください。
             </p>
             {/* 🔴 事務も**見る**ことはできる。給与・請求は稼働を見ないと組めない */}
             <GuardAssignmentList rows={assignments} />

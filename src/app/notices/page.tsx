@@ -6,7 +6,7 @@
 //
 // ⚠️ 暫定方針であり確定ではない（screen-design.md §4-1）。9/16 の管制ヒアリングで詰める。
 import Link from "next/link";
-import { requireStaff, canEdit } from "@/lib/auth";
+import { requireStaff, can } from "@/lib/auth";
 import { addDays, todayInJst } from "@/lib/board-format";
 import {
   getNoticeTargets,
@@ -49,7 +49,7 @@ export default async function NoticesPage({
     listNotices(8),
   ]);
 
-  const editable = canEdit(profile);
+  const editable = can(profile, "board");
   const href = (p: Record<string, string>) => {
     const q = new URLSearchParams({ date: workDate, j: jurisdiction.code, group, ...p });
     return `/notices?${q.toString()}`;
@@ -162,7 +162,7 @@ export default async function NoticesPage({
         />
       ) : (
         <p className="rounded-md border border-slate-200 bg-white px-3 py-2 text-[13px] text-slate-600">
-          閲覧のみの権限です。連絡の作成は管制・管理者が行います。
+          閲覧のみの権限です。変えたいときは管理者に伝えてください。
         </p>
       )}
 

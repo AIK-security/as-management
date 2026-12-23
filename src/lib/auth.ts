@@ -6,19 +6,21 @@
 //   admin   管理者… 全機能 ＋ ユーザー管理 ＋ 監査ログ
 //   guard   隊員  … 🔴 第1弾では作らない（第3弾）
 //
+// 🔴 2026-12-23：ロールは「最初に付く権限のセット」になった。1人ずつ付け外しできる。
+//   できるかどうかはロールではなく**権限**で見る（can / requirePermission）。
+//   ロールで見てよいのは管理者だけの画面（ユーザー管理）に限る。
+//
 // 🔴 守りは3枚重ねる。どれか1枚が抜けても即漏えいにしない。
 //   1. DB の RLS       … 最後の砦。ここだけは必ず効く
-//   2. requireRole()   … 画面に入る前の関門（このファイル）
+//   2. requirePermission() / requireRole() … 画面に入る前の関門（このファイル）
 //   3. proxy.ts        … 未認証をログインへ送る導線（認可ではない）
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import type { Permission } from "@/lib/permissions";
 
 export type Role = "control" | "office" | "admin";
-
-/** 配置を編集できるロール。事務は含まない（requirements.md §3 決定 #2）。 */
-export const EDITOR_ROLES: readonly Role[] = ["control", "admin"];
 
 /** 画面に出すロール名。エラー文や見出しで使う。 */
 export const roleLabel: Record<Role, string> = {
@@ -42,6 +44,8 @@ export type SessionProfile = {
   is_active: boolean;
   /** 仮パスワードのままなら true。どの画面を開いても先に /account へ送る（2026-12-16）。 */
   must_change_password: boolean;
+  /** この人が持つ権限（ロールの初期値＋個人の付け外し）。DB の my_permissions() が決める */
+  permissions: Permission[];
 };
 
 /**
@@ -77,13 +81,25 @@ export const getSessionProfile = cache(async function getSessionProfile(): Promi
   const user = claims?.sub ? { id: claims.sub, email: claims.email } : null;
   if (!user) return { user: null, profile: null };
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, role, display_name, is_active, must_change_password")
-    .eq("id", user.id)
-    .maybeSingle();
+  const [{ data: profile }, permRes] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, role, display_name, is_active, must_change_password")
+      .eq("id", user.id)
+      .maybeSingle(),
+    supabase.rpc("my_permissions"),
+  ]);
+  if (!profile) return { user, profile: null };
+  // 🔴 取れなかったら「権限なし」にせず止める。黙って閲覧のみになると原因が分からない
+  if (permRes.error) throw new Error(`権限を取れませんでした（${permRes.error.message}）`);
 
-  return { user, profile: (profile as SessionProfile | null) ?? null };
+  return {
+    user,
+    profile: {
+      ...(profile as Omit<SessionProfile, "permissions">),
+      permissions: (permRes.data ?? []) as Permission[],
+    },
+  };
 });
 
 /**
@@ -117,15 +133,14 @@ export async function requireRole(...allowed: Role[]) {
   return { user, profile };
 }
 
-/** 配置を編集できるか。画面内でボタンの出し分けに使う（関門ではない）。 */
-export function canEdit(profile: SessionProfile) {
-  return EDITOR_ROLES.includes(profile.role);
+/** その権限を持つか。画面内でボタンの出し分けに使う（関門ではない）。 */
+export function can(profile: SessionProfile, permission: Permission) {
+  return profile.permissions.includes(permission);
 }
 
-/** 単価を書き換えられるロール（事務・管理者）。DB の can_edit_rates() と同じ範囲（2026-12-16） */
-export const RATE_EDITOR_ROLES: readonly Role[] = ["office", "admin"];
-
-/** 単価を書き換えられるか。画面内でボタンの出し分けに使う（関門ではない）。 */
-export function canEditRates(profile: SessionProfile) {
-  return RATE_EDITOR_ROLES.includes(profile.role);
+/** 指定した権限を持つことを要求する。無ければ /no-access。DB の has_permission() と同じ範囲 */
+export async function requirePermission(permission: Permission) {
+  const { user, profile } = await requireStaff();
+  if (!can(profile, permission)) redirect(`/no-access?need=${permission}`);
+  return { user, profile };
 }

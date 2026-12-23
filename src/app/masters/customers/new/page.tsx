@@ -4,11 +4,11 @@
 //   請求（第2弾）の突き合わせに使うマスタなので、配置の途中で勝手に増やさない。
 //   意図して足す場所はここだけにする。
 import Link from "next/link";
-import { requireRole } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { CustomerCreateForm } from "@/components/masters/CreateForms";
 
 export default async function NewCustomerPage() {
-  await requireRole("control", "admin");
+  await requirePermission("sites");
 
   return (
     <>

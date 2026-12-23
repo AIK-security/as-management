@@ -14,7 +14,7 @@
 //
 // 🔴 認可はここが関門。proxy.ts は導線であって認可ではない。最後の砦は DB の RLS。
 import Link from "next/link";
-import { requireStaff, canEdit } from "@/lib/auth";
+import { requireStaff, can } from "@/lib/auth";
 import { WeekDnd } from "@/components/board/WeekDnd";
 import { PrintButton } from "@/components/PrintButton";
 import { addDays, formatWeekDay, startOfWeek, todayInJst, type BoardShiftGroup } from "@/lib/board";
@@ -56,7 +56,7 @@ export default async function WeekPage({
 }) {
   // 🔴 事務ロールは閲覧のみ（requirements.md §3 決定 #2）。つかめないようにする
   const { profile } = await requireStaff();
-  const editable = canEdit(profile);
+  const editable = can(profile, "board");
 
   const sp = await searchParams;
   const group: BoardShiftGroup = sp.group === "night" ? "night" : "day";

@@ -1,8 +1,8 @@
 // 隊員マスタの書き込み（2026-09-09）。
 //
 // 🔴 認可は3枚重ね。ここは2枚目の関門。**Server Action は URL である。**
-//   RLS 側は guards が can_edit()（20260908000000）、
-//   guard_contacts / guard_qualifications は最初から can_edit()（20260902000000）。
+//   RLS 側は guards も「隊員・NG を編集」の権限（20261223000000）、
+//   guard_contacts / guard_qualifications は同じ権限。
 //   → **新しいマイグレーションは要らない**（確認済み・2026-09-09）。
 //
 // 🔴 なぜ編集が要るのか
@@ -12,7 +12,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { requireRole } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | { ok: false; message: string };
@@ -69,7 +69,7 @@ export type GuardInput = {
 };
 
 export async function updateGuard(input: GuardInput): Promise<ActionResult> {
-  await requireRole("control", "admin");
+  await requirePermission("guards");
 
   // 🔴 NOT NULL の列はアプリ側でも止める。DB のエラー文は管制には通じない。
   if (!input.name.trim()) return { ok: false, message: "氏名を入れてください。" };
@@ -114,7 +114,7 @@ export async function updateGuard(input: GuardInput): Promise<ActionResult> {
  * 🔴 一緒に消えるもの：連絡先・資格・NG（どれも cascade）。
  */
 export async function deleteGuard(input: { id: string }): Promise<ActionResult> {
-  await requireRole("control", "admin");
+  await requirePermission("guards");
 
   const supabase = await createClient();
   const { error } = await supabase.from("guards").delete().eq("id", input.id);
@@ -146,7 +146,7 @@ export type GuardQualificationInput = {
 export async function saveGuardQualification(
   input: GuardQualificationInput,
 ): Promise<ActionResult> {
-  await requireRole("control", "admin");
+  await requirePermission("guards");
   if (!input.qualificationId) return { ok: false, message: "資格を選んでください。" };
 
   const supabase = await createClient();
@@ -168,7 +168,7 @@ export async function saveGuardQualification(
 }
 
 export async function removeGuardQualification(input: { id: string }): Promise<ActionResult> {
-  await requireRole("control", "admin");
+  await requirePermission("guards");
 
   const supabase = await createClient();
   const { error } = await supabase.from("guard_qualifications").delete().eq("id", input.id);
@@ -192,7 +192,7 @@ export type GuardContactInput = {
 };
 
 export async function saveGuardContact(input: GuardContactInput): Promise<ActionResult> {
-  await requireRole("control", "admin");
+  await requirePermission("guards");
   if (!input.value.trim()) return { ok: false, message: "連絡先を入れてください。" };
 
   const supabase = await createClient();
@@ -228,7 +228,7 @@ export async function saveGuardContact(input: GuardContactInput): Promise<Action
 }
 
 export async function deleteGuardContact(input: { id: string }): Promise<ActionResult> {
-  await requireRole("control", "admin");
+  await requirePermission("guards");
 
   const supabase = await createClient();
   const { error } = await supabase.from("guard_contacts").delete().eq("id", input.id);
@@ -257,7 +257,7 @@ export async function createGuard(input: {
   jurisdictionId: string;
   employmentType: string;
 }): Promise<CreatedResult> {
-  await requireRole("control", "admin");
+  await requirePermission("guards");
 
   const name = input.name.trim();
   if (!name) return { ok: false, message: "氏名を入れてください。" };

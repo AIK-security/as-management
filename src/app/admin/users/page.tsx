@@ -9,9 +9,12 @@
 //   profile が無い人（ダッシュボードで作っただけ・ロール未割当）も出す ─ ここでロールを付けられる。
 import { requireRole, roleLabel, type Role } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { PERMISSIONS, type Permission } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MasterTable, Td, Th } from "@/components/masters/MasterFrame";
 import { AddUserForm } from "./AddUserForm";
+import { UserPermissions } from "./UserPermissions";
+import { UserRoleSelect } from "./UserRoleSelect";
 import { UserRowActions } from "./UserRowActions";
 
 export const metadata = { title: "ユーザー管理 | AS 管制" };
@@ -38,13 +41,34 @@ export default async function UsersPage() {
 
   const supabase = await createClient();
   const admin = createAdminClient();
-  const [authRes, profRes] = await Promise.all([
+  const [authRes, profRes, permRes, ownRes] = await Promise.all([
     // 🔴 1ページ1,000人まで。数人の組織なので足りる（超えたら次のページを取る形に直す）
     admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
     supabase.from("profiles").select("id, role, display_name, is_active, must_change_password"),
+    supabase.from("permissions").select("key, default_roles"),
+    supabase.from("profile_permissions").select("profile_id, permission, allowed"),
   ]);
   if (authRes.error) throw new Error(`ユーザーの一覧を取れませんでした（${authRes.error.message}）`);
   if (profRes.error) throw new Error(`ロールの一覧を取れませんでした（${profRes.error.message}）`);
+
+  if (permRes.error) throw new Error(`権限の一覧を取れませんでした（${permRes.error.message}）`);
+  if (ownRes.error) throw new Error(`個人の権限を取れませんでした（${ownRes.error.message}）`);
+
+  // ロールの初期値。DB にある権限だけを出す
+  const defaults = new Map(
+    (permRes.data as { key: Permission; default_roles: string[] }[]).map((p) => [p.key, p.default_roles]),
+  );
+  const own = new Map(
+    (ownRes.data as { profile_id: string; permission: Permission; allowed: boolean }[]).map((o) => [
+      `${o.profile_id}:${o.permission}`,
+      o.allowed,
+    ]),
+  );
+  const permissionsOf = (id: string, role: Role) =>
+    PERMISSIONS.filter((p) => defaults.has(p.key)).map((p) => {
+      const byRole = defaults.get(p.key)!.includes(role);
+      return { ...p, byRole, allowed: own.get(`${id}:${p.key}`) ?? byRole };
+    });
 
   const profiles = new Map((profRes.data as ProfileRow[]).map((p) => [p.id, p]));
   const rows = authRes.data.users
@@ -80,6 +104,7 @@ export default async function UsersPage() {
             <Th className="w-40">名前</Th>
             <Th className="w-64">メール</Th>
             <Th className="w-32">ロール</Th>
+            <Th className="w-56">権限</Th>
             <Th className="w-28">状態</Th>
             <Th className="w-36">最終ログイン</Th>
             <Th>操作</Th>
@@ -102,7 +127,27 @@ export default async function UsersPage() {
                 {isMe && <span className="t-meta ml-1.5 text-slate-400">（自分）</span>}
               </Td>
               <Td>{r.email}</Td>
-              <Td>{p ? roleLabel[p.role] : <span className="text-amber-600">未割当</span>}</Td>
+              <Td>
+                {isMe && p ? (
+                  roleLabel[p.role]
+                ) : (
+                  <UserRoleSelect id={r.id} role={p?.role ?? null} displayName={p?.display_name ?? ""} />
+                )}
+              </Td>
+              <Td>
+                {!p ? (
+                  <span className="text-slate-300">—</span>
+                ) : p.role === "admin" ? (
+                  <span className="text-slate-500">すべて</span>
+                ) : (
+                  // 🔴 key：保存やロール変更で中身が変わったら、開いた欄の下書きを作り直す
+                  <UserPermissions
+                    key={permissionsOf(r.id, p.role).map((x) => Number(x.allowed)).join("") + p.role}
+                    id={r.id}
+                    items={permissionsOf(r.id, p.role)}
+                  />
+                )}
+              </Td>
               <Td>
                 {!p ? (
                   <span className="text-amber-600">ログイン不可</span>
@@ -121,7 +166,7 @@ export default async function UsersPage() {
                 <UserRowActions
                   id={r.id}
                   isMe={isMe}
-                  role={p?.role ?? null}
+                  hasRole={p !== null}
                   displayName={p?.display_name ?? ""}
                   active={p?.is_active ?? false}
                 />

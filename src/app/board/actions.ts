@@ -1,8 +1,8 @@
 // 配置ボードの書き込み（段2-③）。
 //
 // 🔴 認可は3枚重ね（CLAUDE.md）。ここは**2枚目の関門**。
-//   1. DB の RLS      … can_edit() = control / admin。最後の砦
-//   2. requireRole()  … このファイル。**Server Action は URL である**。
+//   1. DB の RLS      … has_permission("board")。最後の砦
+//   2. requirePermission()  … このファイル。**Server Action は URL である**。
 //                       画面にボタンを出さないだけでは呼ばれるのを防げない
 //   3. proxy.ts       … 導線であって認可ではない
 //
@@ -17,7 +17,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { requireRole } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import {
   addDays,
   BOARD_OFF_BOX_KINDS,
@@ -181,7 +181,7 @@ function orNullText(v: string | undefined): string | null {
 
 /** 配置を編集できるロールであることを確かめ、クライアントを返す */
 async function editorClient() {
-  await requireRole("control", "admin");
+  await requirePermission("board");
   return createClient();
 }
 
@@ -716,7 +716,7 @@ export async function setShiftStatus(input: {
   shiftId: string;
   status: "draft" | "confirmed";
 }): Promise<ActionResult> {
-  const { user } = await requireRole("control", "admin");
+  const { user } = await requirePermission("board");
   const supabase = await createClient();
 
   const { error } = await supabase
@@ -751,7 +751,7 @@ export async function confirmShifts(input: {
   shiftIds: string[];
 }): Promise<ActionResult> {
   if (input.shiftIds.length === 0) return { ok: true };
-  const { user } = await requireRole("control", "admin");
+  const { user } = await requirePermission("board");
   const supabase = await createClient();
 
   const { error } = await supabase
@@ -800,7 +800,7 @@ export async function setShiftCancelled(input: {
   shiftId: string;
   cancelled: boolean;
 }): Promise<ActionResult> {
-  const { user } = await requireRole("control", "admin");
+  const { user } = await requirePermission("board");
   const supabase = await createClient();
 
   const { error } = await supabase
@@ -898,7 +898,7 @@ export async function addShift(input: {
    */
   allowSameSite?: boolean;
 }): Promise<AddShiftResult> {
-  await requireRole("control", "admin");
+  await requirePermission("board");
   const supabase = await createClient();
 
   // 重複を防ぐため日付は正規化して重複を落とす
@@ -1500,7 +1500,7 @@ export async function reviewBoard(input: {
   workDate: string;
   jurisdictionId: string;
 }): Promise<ActionResult> {
-  const { user, profile } = await requireRole("control", "admin");
+  const { user, profile } = await requirePermission("board");
   const supabase = await createClient();
 
   const { error } = await supabase.from("board_reviews").upsert(
@@ -1527,8 +1527,7 @@ export async function reviewBoard(input: {
 //   出ていない現場の位置は動かさない（その日に居ない現場の順まで決めさせない）。
 //   やり方：取引先の全現場をいまの順（番号順 → 番号無しは現場名順）に並べ、
 //   渡された現場が占めている「席」に、渡された順で座らせ直す。そのうえで全体に 1,2,3… を振る。
-// 🔴 番号が変わる行だけ更新する。RLS（can_edit）に弾かれても update はエラーにならず
-//   0行で終わるため、返ってきた行数で確かめる
+// 🔴 番号が変わる行だけ更新し、返ってきた行数で確かめる
 // ─────────────────────────────────────────────────────────
 export async function reorderSites(input: {
   customerId: string;
@@ -1567,15 +1566,15 @@ export async function reorderSites(input: {
     .filter(({ id, order }) => all.find((s) => s.id === id)?.board_order !== order);
   if (changes.length === 0) return { ok: true };
 
-  const results = await Promise.all(
-    changes.map(({ id, order }) =>
-      supabase.from("sites").update({ board_order: order }).eq("id", id).select("id"),
-    ),
-  );
-  const failed = results.find((r) => r.error);
-  if (failed?.error) return { ok: false, message: toMessage(failed.error) };
-  if (results.some((r) => (r.data ?? []).length === 0)) {
-    return { ok: false, message: "この操作の権限がありません。" };
+  // 🔴 並び順だけを書く DB 関数を通す（2026-12-23）。現場マスタを直せない人も、
+  //   配置の権限があれば並べ替えられる。関数の中で has_permission('board') を確かめる
+  const { data: updated, error: oError } = await supabase.rpc("set_site_board_order", {
+    p_site_ids: changes.map((c) => c.id),
+    p_orders: changes.map((c) => c.order),
+  });
+  if (oError) return { ok: false, message: toMessage(oError) };
+  if (updated !== changes.length) {
+    return { ok: false, message: "並び順を保存できませんでした。画面を読み込み直してください。" };
   }
 
   refresh();

@@ -7,12 +7,12 @@
 //   実名・メール・取引先名の複製を増やさないため、この画面は先に作っておくが、
 //   動作確認は小さなダミー CSV で行う。
 import Link from "next/link";
-import { requireRole } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { MasterImport } from "@/components/masters/MasterImport";
 
 export default async function MasterImportPage() {
   // 🔴 取り込めるのは管制・管理者だけ。ここが2枚目の関門（最後の砦は RLS）
-  await requireRole("control", "admin");
+  await requirePermission("import");
 
   return (
     <>

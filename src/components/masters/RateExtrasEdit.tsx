@@ -485,7 +485,7 @@ export function BillingInfo({ customer: c, editable }: { customer: CustomerBilli
         <Field label="備考">
           <input value={v.billingNote} onChange={set("billingNote")} className={FIELD} />
         </Field>
-        <p className="text-[11px] font-medium text-slate-500">請求名は取引先マスタで直します（管制・管理者）。</p>
+        <p className="text-[11px] font-medium text-slate-500">請求名は取引先マスタで直します（取引先・現場を編集できる人）。</p>
         <div className="flex justify-end gap-2">
           <button type="button" className={BTN} onClick={() => setEditing(false)}>
             やめる

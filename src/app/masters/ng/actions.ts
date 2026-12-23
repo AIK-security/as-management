@@ -1,7 +1,7 @@
 // NG リストの書き込み（2026-09-08）。
 //
 // 🔴 認可は3枚重ね。ここは2枚目の関門。
-//   ng_entries の RLS は can_edit()＝control / admin
+//   ng_entries の RLS は 「隊員・NG を編集」の権限（20261223000000）
 //   （20260902000000_board_core.sql「新規マスタの編集は control」）。
 //   **Server Action は URL である。** 画面にボタンを出さないだけでは防げない。
 //
@@ -12,7 +12,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { requireRole } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { NgKind, NgReasonKind, NgSeverity } from "@/lib/masters";
 
@@ -38,7 +38,7 @@ export async function addNgEntry(input: {
   reason: string;
   severity: NgSeverity;
 }): Promise<ActionResult> {
-  await requireRole("control", "admin");
+  await requirePermission("guards");
 
   const reason = input.reason.trim();
   // 🔴 理由を必須にする。DB も not null だが、ここで止めて日本語で言う。
@@ -84,7 +84,7 @@ export async function addNgEntry(input: {
  *   （誤った NG は「その人をそこへ出せない」と読まれ、人手が足りなくなる）。
  */
 export async function deleteNgEntry(input: { id: string }): Promise<ActionResult> {
-  await requireRole("control", "admin");
+  await requirePermission("guards");
 
   const supabase = await createClient();
   const { error } = await supabase.from("ng_entries").delete().eq("id", input.id);

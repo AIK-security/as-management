@@ -16,6 +16,7 @@ import { refresh } from "next/cache";
 import { requireRole, type Role } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isPermission } from "@/lib/permissions";
 import { generateTempPassword } from "@/lib/password";
 
 export type UserActionResult = { ok: true } | { ok: false; message: string };
@@ -101,6 +102,25 @@ export async function setUserRole(input: {
       { id: input.id, role: input.role, display_name: input.displayName.trim() || null },
       { onConflict: "id" },
     );
+  if (error) return { ok: false, message: `変更できませんでした（${error.message}）` };
+
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * 個人の権限を保存する。チェックの付いた権限を渡す。
+ * 🔴 ロールの初期値との差だけを DB が残す（set_profile_permissions）。
+ */
+export async function setUserPermissions(input: { id: string; allowed: string[] }): Promise<UserActionResult> {
+  await requireRole("admin");
+  if (!input.allowed.every(isPermission)) return { ok: false, message: "権限の指定が正しくありません。" };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_profile_permissions", {
+    p_profile_id: input.id,
+    p_allowed: input.allowed,
+  });
   if (error) return { ok: false, message: `変更できませんでした（${error.message}）` };
 
   refresh();

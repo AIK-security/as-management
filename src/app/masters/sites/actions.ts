@@ -1,7 +1,7 @@
 // 現場マスタの書き込み（2026-09-08）。
 //
 // 🔴 認可は3枚重ね。ここは2枚目の関門。**Server Action は URL である。**
-//   RLS 側は 20260908000000_masters_editable_by_control.sql で can_edit() に開けた
+//   RLS 側は 「取引先・現場を編集」の権限（20261223000000）
 //   （「いま作っている段階のものは管制が全操作できる」＝ 2026-09-08 の判断）。
 //
 // 🔴 現場コードは DB が振る（AS0001〜）。ここでは作成・更新とも送らない。
@@ -9,7 +9,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { requireRole } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { findSameNameSite } from "@/lib/site-duplicate";
 
@@ -63,7 +63,7 @@ function orNull(v: string): string | null {
 }
 
 export async function updateSite(input: SiteInput): Promise<ActionResult> {
-  await requireRole("control", "admin");
+  await requirePermission("sites");
 
   // 🔴 NOT NULL の列はアプリ側でも止める。DB のエラー文をそのまま出しても
   //   管制には何のことか分からない。
@@ -121,7 +121,7 @@ export async function updateSite(input: SiteInput): Promise<ActionResult> {
  * 🔴 一緒に消えるもの：現場が求める資格・その現場のNG（どちらも cascade）。
  */
 export async function deleteSite(input: { id: string }): Promise<ActionResult> {
-  await requireRole("control", "admin");
+  await requirePermission("sites");
 
   const supabase = await createClient();
   const { error } = await supabase.from("sites").delete().eq("id", input.id);
@@ -145,7 +145,7 @@ export async function saveSiteRequiredQualification(input: {
   qualificationId: string;
   requiredCount: number;
 }): Promise<ActionResult> {
-  await requireRole("control", "admin");
+  await requirePermission("sites");
   if (!input.qualificationId) return { ok: false, message: "資格を選んでください。" };
   if (!Number.isFinite(input.requiredCount) || input.requiredCount < 1) {
     return { ok: false, message: "必要人数は1以上で入れてください。" };
@@ -171,7 +171,7 @@ export async function saveSiteRequiredQualification(input: {
 export async function removeSiteRequiredQualification(input: {
   id: string;
 }): Promise<ActionResult> {
-  await requireRole("control", "admin");
+  await requirePermission("sites");
 
   const supabase = await createClient();
   const { error } = await supabase
@@ -199,7 +199,7 @@ export async function createSite(input: {
   jurisdictionId: string;
   customerId: string;
 }): Promise<CreatedResult> {
-  await requireRole("control", "admin");
+  await requirePermission("sites");
 
   const name = input.name.trim();
   if (!name) return { ok: false, message: "現場名を入れてください。" };

@@ -1,7 +1,7 @@
 // 取引先マスタの書き込み（2026-09-09）。
 //
 // 🔴 認可は3枚重ね。ここは2枚目の関門。**Server Action は URL である。**
-//   RLS 側は customers が can_edit()（20260908000000）。
+//   RLS 側は customers が 「取引先・現場を編集」の権限（20261223000000）。
 //
 // 🔴 担当コード（staff_code）は**任意**で unique（2026-11-16 に任意へ変更）。
 //   べんり君（ShiftMax）で登録したときに振られるコードなので、新しい取引先は
@@ -11,7 +11,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { requireRole } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | { ok: false; message: string };
@@ -59,7 +59,7 @@ export type CustomerInput = {
 };
 
 export async function updateCustomer(input: CustomerInput): Promise<ActionResult> {
-  await requireRole("control", "admin");
+  await requirePermission("sites");
 
   if (!input.name.trim()) return { ok: false, message: "取引先名を入れてください。" };
 
@@ -93,7 +93,7 @@ export async function updateCustomer(input: CustomerInput): Promise<ActionResult
  *   → 画面側では先に現場の件数を出し、押す前に分かるようにしてある。
  */
 export async function deleteCustomer(input: { id: string }): Promise<ActionResult> {
-  await requireRole("control", "admin");
+  await requirePermission("sites");
 
   const supabase = await createClient();
   const { error } = await supabase.from("customers").delete().eq("id", input.id);
@@ -121,7 +121,7 @@ export async function createCustomer(input: {
   nameKana: string;
   contactName: string;
 }): Promise<CreatedResult> {
-  await requireRole("control", "admin");
+  await requirePermission("sites");
 
   const name = input.name.trim();
   if (!name) return { ok: false, message: "取引先名を入れてください。" };

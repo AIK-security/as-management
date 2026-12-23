@@ -3,7 +3,7 @@
 // 🔴 「使っている取引先」の数を出す。表の数字を直すと、その全社に（過去の分まで）効くため。
 // 見られるのは単価を見られる人（RLS：can_view_rates）。作る・直すのは事務・管理者。
 import Link from "next/link";
-import { canEditRates, requireStaff } from "@/lib/auth";
+import { can, requirePermission } from "@/lib/auth";
 import { getRateCardList } from "@/lib/rates";
 import { yen } from "@/components/masters/RateCardGrid";
 import { MasterTable, Td, Th } from "@/components/masters/MasterFrame";
@@ -11,8 +11,8 @@ import { MasterTable, Td, Th } from "@/components/masters/MasterFrame";
 export const metadata = { title: "単価表の一覧 | AS 管制" };
 
 export default async function RateCardsPage() {
-  const { profile } = await requireStaff();
-  const editable = canEditRates(profile);
+  const { profile } = await requirePermission("rates_view");
+  const editable = can(profile, "rates_edit");
   const rows = await getRateCardList();
 
   return (

@@ -19,7 +19,7 @@
 //    ReactNode として BoardDnd に差し込む（クライアントに Link の生成を持ち込まない）。
 
 import Link from "next/link";
-import { requireStaff, canEdit } from "@/lib/auth";
+import { requireStaff, can } from "@/lib/auth";
 import { WarningsPane } from "@/components/board/BoardPanes";
 import { BoardDnd } from "@/components/board/BoardDnd";
 import { ConfirmAllButton } from "@/components/board/ConfirmAllButton";
@@ -75,7 +75,7 @@ export default async function BoardPage({
 }) {
   // 🔴 ここが実際の関門。proxy.ts は導線であって認可ではない。
   const { profile } = await requireStaff();
-  const editable = canEdit(profile);
+  const editable = can(profile, "board");
 
   const sp = await searchParams;
   const group: BoardShiftGroup = sp.group === "night" ? "night" : "day";

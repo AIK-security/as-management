@@ -4,6 +4,7 @@
 //   黙ってトップへ飛ばすと、利用者は何度もログインし直したうえで
 //   「システムが壊れている」と受け取る。定着施策の一部（schedule-plan.md §5）。
 import { getSessionProfile, roleLabel, type Role } from "@/lib/auth";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logout } from "@/app/login/actions";
 
 export const metadata = { title: "権限がありません | AS 管制" };
@@ -20,7 +21,7 @@ export default async function NoAccessPage({
   const needLabels = (need ?? "")
     .split(",")
     .filter(Boolean)
-    .map((r) => roleLabel[r as Role] ?? r)
+    .map((r) => PERMISSIONS.find((p) => p.key === r)?.label ?? roleLabel[r as Role] ?? r)
     .join("・");
 
   return (
@@ -34,7 +35,7 @@ export default async function NoAccessPage({
 
         <dl className="mt-3 flex flex-col gap-1 text-sm text-slate-700">
           <div className="flex gap-2">
-            <dt className="t-meta w-24 shrink-0 pt-0.5 text-slate-500">現在の権限</dt>
+            <dt className="t-meta w-24 shrink-0 pt-0.5 text-slate-500">ロール</dt>
             <dd>
               {isInactive
                 ? "停止中"

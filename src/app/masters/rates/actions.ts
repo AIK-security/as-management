@@ -1,6 +1,6 @@
 // 取引先単価の書き込み（2026-12-16）。事務・管理者だけ。
 //
-// 🔴 認可は3枚重ね。ここは2枚目の関門（requireRole("office", "admin")）。
+// 🔴 認可は3枚重ね。ここは2枚目の関門（requirePermission("rates_edit")）。
 //   最後の砦は RLS（単価の表は can_edit_rates()＝事務・管理者で閉じている・20261210000000_unit_prices.sql）。
 //
 // 🔴 改定は「表を直す」のではなく「新しい表を、日付から付ける」（設計 §2-3・回答③）。
@@ -9,7 +9,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { requireRole } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { RateDayKind, RateJob, RateShift, RateUnit } from "@/lib/rate-labels";
 
@@ -27,7 +27,7 @@ export async function addRateAssignment(input: {
   effectiveFrom: string;
   note: string;
 }): Promise<RateActionResult> {
-  await requireRole("office", "admin");
+  await requirePermission("rates_edit");
   if (!input.cardId) return { ok: false, message: "単価表を選んでください。" };
   if (!DATE.test(input.effectiveFrom)) return { ok: false, message: "稼働日を入れてください。" };
 
@@ -62,7 +62,7 @@ export async function addRateAssignment(input: {
  *   （新しい行を足せば、その日から新しい方が効く）。
  */
 export async function deleteRateAssignment(input: { id: string }): Promise<RateActionResult> {
-  await requireRole("office", "admin");
+  await requirePermission("rates_edit");
   const supabase = await createClient();
   const { error, count } = await supabase
     .from("rate_assignments")
@@ -98,7 +98,7 @@ export async function saveRateCard(input: {
   status: "active" | "inactive";
   items: RateCardItemInput[];
 }): Promise<SaveCardResult> {
-  await requireRole("office", "admin");
+  await requirePermission("rates_edit");
 
   const name = input.name.trim();
   if (!name) return { ok: false, message: "表の名前を入れてください。" };
@@ -170,7 +170,7 @@ export async function saveExtraCharge(input: {
   amount: string;
   note: string;
 }): Promise<RateActionResult> {
-  await requireRole("office", "admin");
+  await requirePermission("rates_edit");
   const name = input.name.trim();
   if (!name) return { ok: false, message: "名前を入れてください（例：緊急対応）。" };
   const a = input.amount.normalize("NFKC").replace(/[,\s円]/g, "");
@@ -200,7 +200,7 @@ export async function saveExtraCharge(input: {
 }
 
 export async function deleteExtraCharge(input: { id: string }): Promise<RateActionResult> {
-  await requireRole("office", "admin");
+  await requirePermission("rates_edit");
   const supabase = await createClient();
   const { error, count } = await supabase.from("extra_charges").delete({ count: "exact" }).eq("id", input.id);
   if (error) return { ok: false, message: siteError(error, "消") };
@@ -222,7 +222,7 @@ export async function saveContact(input: {
   email: string;
   note: string;
 }): Promise<RateActionResult> {
-  await requireRole("office", "admin");
+  await requirePermission("rates_edit");
   const name = input.name.trim();
   if (!name) return { ok: false, message: "氏名を入れてください。" };
   const t = (s: string) => s.trim() || null;
@@ -251,7 +251,7 @@ export async function saveContact(input: {
 }
 
 export async function deleteContact(input: { id: string }): Promise<RateActionResult> {
-  await requireRole("office", "admin");
+  await requirePermission("rates_edit");
   const supabase = await createClient();
   const { error, count } = await supabase.from("customer_contacts").delete({ count: "exact" }).eq("id", input.id);
   if (error) return { ok: false, message: siteError(error, "消") };
@@ -276,7 +276,7 @@ export async function saveCustomerBilling(input: {
   usesDesignatedInvoice: boolean;
   billingNote: string;
 }): Promise<RateActionResult> {
-  await requireRole("office", "admin");
+  await requirePermission("rates_edit");
   let closing: number | null = null;
   if (input.closingDay !== "") {
     closing = Number(input.closingDay);
@@ -318,7 +318,7 @@ export async function setRateExemption(input: {
   exempt: boolean;
   note: string;
 }): Promise<RateActionResult> {
-  await requireRole("office", "admin");
+  await requirePermission("rates_edit");
   const supabase = await createClient();
   if (input.exempt) {
     const { error } = await supabase

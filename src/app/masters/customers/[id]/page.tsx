@@ -1,10 +1,10 @@
 // S-12 取引先マスタ 詳細・編集（2026-09-09）
 //
 // 🔴 現場（S-10）・隊員（S-11）と同じ構成。
-// 🔴 編集できるのは管制・管理者（RLS も can_edit()）。事務は閲覧のみ。
+// 🔴 編集できるのは［取引先・現場を編集］の権限を持つ人（RLS も同じ）
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { canEdit, requireStaff } from "@/lib/auth";
+import { can, requireStaff } from "@/lib/auth";
 import {
   countCustomerRefs,
   getCustomer,
@@ -30,7 +30,7 @@ export default async function CustomerDetailPage({
     countCustomerRefs(id),
     getCustomerSites(id),
   ]);
-  const editable = canEdit(profile);
+  const editable = can(profile, "sites");
 
   return (
     <>
@@ -63,7 +63,7 @@ export default async function CustomerDetailPage({
             <CustomerEditForm customer={customer} options={options} refs={refs} />
           ) : (
             <p className="rounded-md border border-slate-200 bg-white px-3 py-2 text-[13px] text-slate-600">
-              閲覧のみの権限です。編集は管制・管理者が行います。
+              閲覧のみの権限です。変えたいときは管理者に伝えてください。
             </p>
           )}
           <CustomerSiteList rows={sites} />

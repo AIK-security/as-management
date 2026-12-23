@@ -6,7 +6,7 @@
 // 🔴 見るだけの人（管制）には格子だけを出す。直す欄は出さない（守りは requireRole と RLS）。
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { canEditRates, requireStaff } from "@/lib/auth";
+import { can, requirePermission } from "@/lib/auth";
 import { getRateCard } from "@/lib/rates";
 import { RateCardGrid } from "@/components/masters/RateCardGrid";
 import { RateCardEditor } from "@/components/masters/RateCardEditor";
@@ -20,8 +20,8 @@ export default async function RateCardPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ from?: string }>;
 }) {
-  const { profile } = await requireStaff();
-  const editable = canEditRates(profile);
+  const { profile } = await requirePermission("rates_view");
+  const editable = can(profile, "rates_edit");
   const { id } = await params;
   const { from } = await searchParams;
   const isNew = id === "new";

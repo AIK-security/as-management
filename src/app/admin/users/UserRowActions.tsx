@@ -1,12 +1,12 @@
 // ユーザー一覧の行ごとの操作（2026-12-16）。
 //
 // 🔴 window.confirm は使わない（2026-09-04 決定）。停止と再発行は、その場で確認帯に変わる。
-// 🔴 自分の行では、停止・ロール変更・再発行を出さない（サーバ側でも止めている）。
+// 🔴 自分の行では、停止・再発行を出さない（サーバ側でも止めている）。
 "use client";
 
 import { useState } from "react";
 import Link from "next/link";
-import { resetPassword, setDisplayName, setUserActive, setUserRole } from "./actions";
+import { resetPassword, setDisplayName, setUserActive } from "./actions";
 import { callAction } from "@/lib/action-call";
 import { TempPasswordBox } from "./TempPasswordBox";
 
@@ -18,14 +18,14 @@ type Asking = null | "stop" | "reset" | "name";
 export function UserRowActions({
   id,
   isMe,
-  role,
+  hasRole,
   displayName,
   active,
 }: {
   id: string;
   isMe: boolean;
-  /** null＝profile が無い（ロール未割当） */
-  role: string | null;
+  /** ロールが付いているか。未割当の人は先に「ロール」列で付ける */
+  hasRole: boolean;
   displayName: string;
   active: boolean;
 }) {
@@ -51,31 +51,13 @@ export function UserRowActions({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-1.5">
-        {/* ロール：選んだらすぐ保存。未割当の人はここで付ける＝ログインできるようになる */}
-        {!isMe && (
-          <select
-            aria-label="ロール"
-            value={role ?? ""}
-            disabled={pending}
-            onChange={(e) =>
-              run(() => setUserRole({ id, role: e.target.value, displayName: name }))
-            }
-            className="t-meta h-6 rounded border border-slate-300 bg-white px-1 text-slate-700 transition-all duration-150 ease-in-out focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-          >
-            {role === null && <option value="">ロールを選ぶ</option>}
-            <option value="office">事務</option>
-            <option value="control">管制</option>
-            <option value="admin">管理者</option>
-          </select>
-        )}
-
-        {role !== null && asking !== "name" && (
+        {hasRole && asking !== "name" && (
           <button type="button" className={BTN} onClick={() => setAsking("name")}>
             名前
           </button>
         )}
 
-        {!isMe && role !== null && asking === null && (
+        {!isMe && hasRole && asking === null && (
           <>
             <button type="button" className={BTN} onClick={() => setAsking("reset")}>
               仮パスワードを再発行

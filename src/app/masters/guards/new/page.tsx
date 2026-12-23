@@ -4,12 +4,12 @@
 //   協力会社の隊員は ShiftMax に個人単位で存在せず、新システムがゼロから持つ必要がある
 //   （CLAUDE.md・2026-08-31 に7月実データで確認）のに、登録画面が無かった。
 import Link from "next/link";
-import { requireRole } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { getGuardFormOptions } from "@/lib/masters";
 import { GuardCreateForm } from "@/components/masters/CreateForms";
 
 export default async function NewGuardPage() {
-  await requireRole("control", "admin");
+  await requirePermission("guards");
   const options = await getGuardFormOptions();
 
   return (

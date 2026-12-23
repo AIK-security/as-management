@@ -9,7 +9,7 @@
 // 🟠 9/16 の管制 MTG では、この画面を見せて
 //   「思いつくものを2〜3件その場で入れてもらう」のが目的。
 //   仕様を先に決めず、実物を見せて引き出す（screen-design.md §10-3）。
-import { canEdit, requireStaff } from "@/lib/auth";
+import { can, requireStaff } from "@/lib/auth";
 import { listNgEntries, listNgPicks, ngReasonLabel, parseMasterQuery } from "@/lib/masters";
 import { NgAddDialog } from "@/components/masters/NgAddDialog";
 import { NgDeleteButton } from "@/components/masters/NgDeleteButton";
@@ -31,7 +31,7 @@ export default async function NgPage({
   searchParams: Promise<{ q?: string; page?: string }>;
 }) {
   const { profile } = await requireStaff();
-  const editable = canEdit(profile);
+  const editable = can(profile, "guards");
 
   const query = parseMasterQuery(await searchParams);
   // 🔴 選択肢は編集できる人にだけ取りに行く。事務が開いたときに

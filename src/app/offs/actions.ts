@@ -15,7 +15,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { requireRole } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { DUTY_OFF_KINDS, OFF_KIND_LABEL } from "@/lib/board-format";
 import { dutyTimeColumns, lastDutyTime, TIMED_OFF_KINDS } from "@/lib/duty-time";
@@ -42,7 +42,7 @@ export async function setOff(input: {
    */
   jurisdictionId?: string | null;
 }): Promise<ActionResult> {
-  await requireRole("control", "admin");
+  await requirePermission("board");
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.workDate)) {
     return { ok: false, message: "日付の形式が正しくありません。" };

@@ -1,7 +1,7 @@
 // 一斉連絡（S-03）の書き込み（2026-09-09）。
 //
 // 🔴 認可は3枚重ね。ここは2枚目の関門。**Server Action は URL である。**
-//   RLS 側は notices / notice_targets / message_templates とも can_edit()（20260909120000）。
+//   RLS 側は notices / notice_targets / message_templates とも 「配置・休み・連絡を編集」の権限（20261223000000）。
 //
 // 🔴 「送信済にする」は**自己申告**。実際の送信は外（LINE・電話・会社への連絡）で行うため、
 //   システムが知れるのは「送ったと宣言した」ことだけ。
@@ -9,7 +9,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { requireRole } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | { ok: false; message: string };
@@ -25,7 +25,7 @@ export type RecordNoticeInput = {
 };
 
 export async function recordNotice(input: RecordNoticeInput): Promise<ActionResult> {
-  const { profile } = await requireRole("control", "admin");
+  const { profile } = await requirePermission("board");
 
   if (input.targets.length === 0) {
     return { ok: false, message: "宛先が1人もいません。" };

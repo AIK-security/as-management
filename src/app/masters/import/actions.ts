@@ -13,7 +13,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { requireRole } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type {
   CustomerImportRow,
@@ -186,7 +186,7 @@ export type ImportInput =
   | { kind: "customers"; rows: CustomerImportRow[] };
 
 export async function importMaster(input: ImportInput): Promise<ImportResult> {
-  await requireRole("control", "admin");
+  await requirePermission("import");
   if (input.rows.length === 0) return { ok: false, message: "取り込む行がありません。" };
 
   const supabase = await createClient();

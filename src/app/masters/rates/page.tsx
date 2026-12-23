@@ -5,11 +5,11 @@
 //   検索は取引先名・フリガナ・例外のある現場名にかける。
 //
 // 🔴 見られるのは事務・管制・管理者（can_view_rates・12/11 柴山）。書き換えは事務・管理者（次の段）。
-//   画面の関門は requireStaff()。最後の砦は RLS（単価の表は can_view_rates() で閉じている）。
+//   画面の関門は requirePermission()。最後の砦は RLS（単価の表は can_view_rates() で閉じている）。
 //
 // 🔴 開いた取引先は URL（?c=）に持つ。サーバだけで描けて、リンクを渡せば同じ画面が開く。
 import Link from "next/link";
-import { canEditRates, requireStaff } from "@/lib/auth";
+import { can, requirePermission } from "@/lib/auth";
 import { KANA_OTHER, KANA_ROWS, formatBoardDate, kanaRow } from "@/lib/board-format";
 import {
   getRatesPageData,
@@ -63,8 +63,8 @@ export default async function RatesPage({
 }: {
   searchParams: Promise<{ q?: string; c?: string; t?: string; v?: string }>;
 }) {
-  const { profile } = await requireStaff();
-  const editable = canEditRates(profile);
+  const { profile } = await requirePermission("rates_view");
+  const editable = can(profile, "rates_edit");
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
   // 🔴 ［単価なし］は書き換えられる人（事務・管理者）だけ（12/18 柴山）。管制は付けられないので見ても使い道がない

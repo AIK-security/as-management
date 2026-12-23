@@ -8,11 +8,11 @@
 //   日付を持っているのは配置枠（shifts）だが、**現場を開いても枠が見えない**ので
 //   画面からその構造が読み取れなかった。配置枠・必要資格・NG をここに載せる。
 //
-// 🔴 編集できるのは管制・管理者（RLS も can_edit()）。
+// 🔴 編集できるのは［取引先・現場を編集］の権限を持つ人（RLS も同じ）。
 //   事務は閲覧のみなので、フォームではなく読み取り表示に落とす。
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { canEdit, requireStaff } from "@/lib/auth";
+import { can, requireStaff } from "@/lib/auth";
 import {
   countSiteRefs,
   getSite,
@@ -51,7 +51,7 @@ export default async function SiteDetailPage({
     listNgPicks(),
     getGuardFormOptions(),
   ]);
-  const editable = canEdit(profile);
+  const editable = can(profile, "sites");
 
   return (
     <>
@@ -97,7 +97,7 @@ export default async function SiteDetailPage({
         ) : (
           <div className="flex flex-col gap-3">
             <p className="rounded-md border border-slate-200 bg-white px-3 py-2 text-[13px] text-slate-600">
-              閲覧のみの権限です。編集は管制・管理者が行います。
+              閲覧のみの権限です。変えたいときは管理者に伝えてください。
             </p>
             {/* 🔴 事務も**見る**ことはできる。請求は現場と枠を見ないと組めない */}
             <SiteShiftList rows={shifts} />

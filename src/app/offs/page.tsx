@@ -10,7 +10,7 @@
 // 🔴 休みが配置に効く、の中身は board.ts 側にある：
 //   休みの隊員は隊員プールから消え、プール下部の「非現場」に氏名で出る。
 //   一部勤務可（日勤だけ休み・夜Aだけ休み）は、**その区分の盤面からだけ**消える。
-import { requireStaff, canEdit } from "@/lib/auth";
+import { requireStaff, can } from "@/lib/auth";
 import { OffGrid } from "@/components/offs/OffGrid";
 import { DateJump } from "@/components/DateJump";
 import { todayInJst } from "@/lib/board";
@@ -24,7 +24,7 @@ export default async function OffsPage({
 }) {
   // 🔴 ここが実際の関門。proxy.ts は導線であって認可ではない。
   const { profile } = await requireStaff();
-  const editable = canEdit(profile);
+  const editable = can(profile, "board");
 
   const sp = await searchParams;
   const today = todayInJst();

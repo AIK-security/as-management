@@ -5,13 +5,13 @@
 //
 // 🔴 新規は最小項目だけ。残りは作成後に飛ばされる詳細画面で埋める。
 import Link from "next/link";
-import { requireRole } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { getSiteFormOptions } from "@/lib/masters";
 import { SiteCreateForm } from "@/components/masters/CreateForms";
 
 export default async function NewSitePage() {
   // 🔴 作れるのは管制・管理者だけ。ここが2枚目の関門（最後の砦は RLS）
-  await requireRole("control", "admin");
+  await requirePermission("sites");
   const options = await getSiteFormOptions();
 
   return (

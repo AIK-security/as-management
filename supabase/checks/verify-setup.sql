@@ -35,7 +35,7 @@ select 'RLS ヘルパー関数（期待 4）',
        case when (select count(*) from pg_proc p
                   join pg_namespace n on n.oid = p.pronamespace
                   where n.nspname = 'public'
-                    and p.proname in ('current_app_role','is_admin','can_edit','is_staff')) = 4
+                    and p.proname in ('current_app_role','is_admin','has_permission','is_staff')) = 4
             then '✅ 4本' else '❌ 不足' end
 
 union all
@@ -43,7 +43,7 @@ select 'ヘルパーが SECURITY DEFINER か',
        case when (select bool_and(p.prosecdef) from pg_proc p
                   join pg_namespace n on n.oid = p.pronamespace
                   where n.nspname = 'public'
-                    and p.proname in ('current_app_role','is_admin','can_edit','is_staff'))
+                    and p.proname in ('current_app_role','is_admin','has_permission','is_staff'))
             then '✅ 全て definer' else '❌ 通常権限のものがある' end
 
 union all

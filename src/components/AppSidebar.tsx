@@ -45,7 +45,7 @@ const NAV: { heading: string; items: Item[] }[] = [
       { href: "/masters/sites", label: "現場", match: "/masters/sites", short: "現場" },
       { href: "/masters/guards", label: "隊員", match: "/masters/guards", short: "隊員" },
       { href: "/masters/customers", label: "取引先", match: "/masters/customers", short: "取引" },
-      // 🔴 取引先単価（2026-12-11・西牧さんの依頼）。見られるのは事務・管制・管理者＝全員なので出し分けない
+      // 🔴 取引先単価（2026-12-11・西牧さんの依頼）。［単価を見る］を外した人には出さない（2026-12-23）
       { href: "/masters/rates", label: "単価", match: "/masters/rates", short: "単価" },
       { href: "/masters/ng", label: "NG", match: "/masters/ng", short: "NG" },
       { href: "/masters/import", label: "取込", match: "/masters/import", short: "取込" },
@@ -68,16 +68,21 @@ export function AppSidebar({
   displayName,
   role,
   isAdmin,
+  canViewRates,
   logout,
 }: {
   displayName: string;
   role: string;
   isAdmin: boolean;
+  canViewRates: boolean;
   /** ログアウトの Server Action。form の action にそのまま渡す */
   logout: () => void;
 }) {
   const pathname = usePathname();
-  const nav = isAdmin ? [...NAV, ADMIN_NAV] : NAV;
+  const base = canViewRates
+    ? NAV
+    : NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.href !== "/masters/rates") }));
+  const nav = isAdmin ? [...base, ADMIN_NAV] : base;
   const isActive = (item: Item) => pathname === item.match || pathname.startsWith(item.match + "/");
 
   if (pathname === "/week" || pathname.startsWith("/week/")) {
