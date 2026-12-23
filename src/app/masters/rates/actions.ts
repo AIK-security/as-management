@@ -302,6 +302,7 @@ export async function saveCustomerBilling(input: {
   });
   if (error) {
     if (error.code === "42501") return { ok: false, message: "請求情報を書き換える権限がありません。" };
+    if (error.code === "P0002") return { ok: false, message: "取引先が見つかりません。" };
     return { ok: false, message: `保存できませんでした（${error.message}）` };
   }
   refresh();

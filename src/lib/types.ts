@@ -60,7 +60,7 @@ export type Guard = {
 export type Customer = {
   id: string;
   /** 担当コード。ShiftMax では顧客名ではなくこれが実質のキー。
-      🔴 べんり君で登録されるまでは null（2026-11-16）。新しい得意先は稼働が先に始まるため */
+      🔴 べんり君で登録されるまでは null（2026-11-16）。新しい取引先は稼働が先に始まるため */
   staff_code: string | null;
   name: string;
   /** 五十音順に並べるためのフリガナ。無ければ name で代用する */
@@ -69,7 +69,7 @@ export type Customer = {
   a_sheet?: ASheet;
 };
 
-/** A表の紙。日勤は東京本部と神奈川支部で別の紙（得意先で分ける・管制 2026-10-08） */
+/** A表の紙。日勤は東京本部と神奈川支部で別の紙（取引先で分ける・管制 2026-10-08） */
 export type ASheet = "tokyo" | "kanagawa";
 
 export type Site = {
@@ -79,7 +79,7 @@ export type Site = {
   short_name: string;
   customer_id: string;
   jurisdiction_id: string;
-  /** 🔴 得意先の中での並び順（2026-11-17）。null=未設定。配置ボードと週表だけで引く */
+  /** 🔴 取引先の中での並び順（2026-11-17）。null=未設定。配置ボードと週表だけで引く */
   board_order?: number | null;
 };
 
@@ -259,9 +259,9 @@ export type BoardWarning = {
 };
 
 /**
- * 得意先ごとのまとまり。
+ * 取引先ごとのまとまり。
  * 🔴 並び順の決定は 2026-09-02：
- *   ・グループ＝**得意先名順（固定）**。毎日同じ場所に出るので探す位置を覚えられる。
+ *   ・グループ＝**取引先名順（固定）**。毎日同じ場所に出るので探す位置を覚えられる。
  *     当日変更で配置が動いても、現場カードの位置がずれない
  *   ・グループの中＝**開始時刻順**
  */

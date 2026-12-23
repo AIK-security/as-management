@@ -93,10 +93,10 @@ export type WeekSiteRow = {
   cells: WeekCell[];
 };
 
-/** 得意先ごとのまとまり。A表の実物が得意先で束ねている（2026-09-09 実物解析） */
+/** 取引先ごとのまとまり。A表の実物が取引先で束ねている（2026-09-09 実物解析） */
 export type WeekGroup = {
   customer: Customer | null;
-  /** A表の紙（2026-10-08）。得意先から引く。得意先が無ければ東京本部 */
+  /** A表の紙（2026-10-08）。取引先から引く。取引先が無ければ東京本部 */
   sheet: ASheet;
   rows: WeekSiteRow[];
 };
@@ -160,7 +160,7 @@ export type WeekBoardData = {
    *   夜勤は1枚に上下で並べる（A表の実物）ので null。
    */
   sheet: ASheet | null;
-  /** その週に神奈川支部の得意先の枠があるか。無ければ切り替えを出さない（見やすさ優先） */
+  /** その週に神奈川支部の取引先の枠があるか。無ければ切り替えを出さない（見やすさ優先） */
   hasKanagawa: boolean;
   groups: WeekGroup[];
   offRows: WeekOffRow[];
@@ -414,9 +414,9 @@ export async function getWeekBoardData(params: WeekBoardParams = {}): Promise<We
     cell.placed += plates.length;
   }
 
-  // ── 得意先で束ねる ──────────────────────────────────
+  // ── 取引先で束ねる ──────────────────────────────────
   //
-  // 🔴 並び順は S-01 と同じ考え方（2026-09-02）：グループ＝得意先名順（固定）。
+  // 🔴 並び順は S-01 と同じ考え方（2026-09-02）：グループ＝取引先名順（固定）。
   //   毎週同じ場所に出るので探す位置を覚えられる。
   const groupMap = new Map<string, WeekGroup>();
   for (const row of rowBySite.values()) {
@@ -428,7 +428,7 @@ export async function getWeekBoardData(params: WeekBoardParams = {}): Promise<We
     groupMap.set(key, g);
   }
   const allGroups = [...groupMap.values()]
-    // 🔴 東京本部 → 神奈川支部 の順（夜勤は1枚に上下で並べる・A表の実物）。紙の中は得意先名順
+    // 🔴 東京本部 → 神奈川支部 の順（夜勤は1枚に上下で並べる・A表の実物）。紙の中は取引先名順
     .sort(
       (a, b) =>
         Number(a.sheet === "kanagawa") - Number(b.sheet === "kanagawa") ||

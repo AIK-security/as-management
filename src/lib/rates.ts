@@ -144,8 +144,8 @@ export type RatesPageData = {
   edit: {
     cardOptions: RateCardOption[];
     /**
-     * 単価がまだ1件も無い得意先（左の［単価なし］タブ・2026-12-18）。フリガナ順・検索語で絞ったもの。
-     * 🔴 得意先マスタに足せばここに出る＝単価の側で取引先を別に登録しない
+     * 単価がまだ1件も無い取引先（左の［単価なし］タブ・2026-12-18）。フリガナ順・検索語で絞ったもの。
+     * 🔴 取引先マスタに足せばここに出る＝単価の側で取引先を別に登録しない
      */
     unrated: UnratedCustomer[];
     /** 配置が無いため既定の一覧から外した数（［配置の無い取引先も出す］で出る） */
@@ -278,7 +278,7 @@ export async function getRatesPageData(params: {
   let edit: RatesPageData["edit"] = null;
   if (params.editable) {
     // 🔴 ［単価なし］は既定で「配置が1件でもある取引先」だけ（12/18 柴山・案A）。
-    //   得意先マスタは ShiftMax の全件（約600社・昔の取引先も入る）で、取引終了の印が無いため。
+    //   取引先マスタは ShiftMax の全件（約600社・昔の取引先も入る）で、取引終了の印が無いため。
     //   期間で切らない：管制の入力が止まっても一覧が空にならない（6か月で切ると春に取り込み分が全部外れる）
     const [custRes, workRes, exemptRes] = await Promise.all([
       fetchAll<{ id: string; name: string; name_kana: string | null }>((from, to) =>
@@ -291,7 +291,7 @@ export async function getRatesPageData(params: {
         supabase.from("rate_exemptions").select("customer_id, note").order("customer_id").range(from, to),
       ),
     ]);
-    if (custRes.error) throw new Error(`得意先の取得に失敗しました: ${custRes.error.message}`);
+    if (custRes.error) throw new Error(`取引先の取得に失敗しました: ${custRes.error.message}`);
     if (workRes.error) throw new Error(`配置の取得に失敗しました: ${workRes.error.message}`);
     if (exemptRes.error) throw new Error(`「単価不要」の取得に失敗しました: ${exemptRes.error.message}`);
 

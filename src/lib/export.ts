@@ -7,7 +7,7 @@
 //   残業・諸経費・中止区分・請求する/しない・平日/土曜/休日は**器が無いか事務の答え待ち**なので出さない
 //   （同 §2・§8）。器ができたら列を足す。列を後ろに足すぶんには、今の使い方を壊さない。
 //
-// 🔴 期間は任意（締め日が得意先ごとに違い、給与は20日締め ─ 同 §5）。ただし上限を切る（MAX_DAYS）。
+// 🔴 期間は任意（締め日が取引先ごとに違い、給与は20日締め ─ 同 §5）。ただし上限を切る（MAX_DAYS）。
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/fetch-all";
@@ -24,8 +24,8 @@ export const EXPORT_HEADER = [
   "日夜",
   "区分",
   "管轄",
-  "得意先コード",
-  "得意先",
+  "取引先コード",
+  "取引先",
   "請求番号",
   "現場コード",
   "作業所",
@@ -129,7 +129,7 @@ export async function getAssignmentDetail(from: string, to: string): Promise<Exp
   if (res.error) throw new Error(`配置の取得に失敗しました: ${res.error.message}`);
 
   const list = res.data.filter((r) => r.shift !== null);
-  // 勤務日 → 日勤/夜勤 → 得意先 → 作業所 → 名札の並び（日報チェック表と同じ順に近づける）
+  // 勤務日 → 日勤/夜勤 → 取引先 → 作業所 → 名札の並び（日報チェック表と同じ順に近づける）
   list.sort((a, b) => {
     const sa = a.shift!;
     const sb = b.shift!;
@@ -169,7 +169,7 @@ export async function getAssignmentDetail(from: string, to: string): Promise<Exp
       s.jurisdiction?.name ?? "",
       s.site?.customer?.staff_code ?? "",
       s.site?.customer?.name ?? "",
-      // 🟠 請求番号は得意先のものを出す（ShiftMax で得意先に1対1・s20-output-design.md §6-3 #4）
+      // 🟠 請求番号は取引先のものを出す（ShiftMax で取引先に1対1・s20-output-design.md §6-3 #4）
       s.site?.customer?.billing_no ?? "",
       s.site?.site_code ?? "",
       s.site?.name ?? "",

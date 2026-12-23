@@ -1,4 +1,4 @@
-// S-12 得意先マスタ 詳細・編集（2026-09-09）
+// S-12 取引先マスタ 詳細・編集（2026-09-09）
 //
 // 🔴 現場（S-10）・隊員（S-11）と同じ構成。
 // 🔴 編集できるのは管制・管理者（RLS も can_edit()）。事務は閲覧のみ。
@@ -39,7 +39,7 @@ export default async function CustomerDetailPage({
           href="/masters/customers"
           className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[13px] font-medium text-slate-600 transition-all duration-150 ease-in-out hover:bg-slate-100"
         >
-          ◀ 得意先一覧
+          ◀ 取引先一覧
         </Link>
         <h1 className="text-[18px] font-semibold tracking-tight text-slate-900">
           {customer.name}

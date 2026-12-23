@@ -466,7 +466,7 @@ function OffBoxEntry({
 }
 
 // ─────────────────────────────────────────────────────────
-// 得意先タブ・空表示
+// 取引先タブ・空表示
 //
 // 🔴 なぜサーバから JSX ではなく**データ**を受け取るのか（2026-09-03 修正）
 //   当初は「Link はサーバで描くもの」と思い込み、タブと空表示を
@@ -480,7 +480,7 @@ function OffBoxEntry({
 // ─────────────────────────────────────────────────────────
 
 export type CustomerTabView = {
-  /** 並びの key。得意先 id、未設定は固定値 */
+  /** 並びの key。取引先 id、未設定は固定値 */
   id: string;
   href: string;
   label: string;
@@ -508,7 +508,7 @@ function KeyCap({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** 得意先タブ。件数と不足を持たせ、開かなくても状況が分かるようにする */
+/** 取引先タブ。件数と不足を持たせ、開かなくても状況が分かるようにする */
 function CustomerTab({ tab }: { tab: CustomerTabView }) {
   return (
     <Link
@@ -577,13 +577,13 @@ export type BoardDndProps = {
   editable: boolean;
   /** 現在の管轄。プールの「他管轄」絞り込みに使う */
   jurisdictionId: string;
-  /** 得意先タブ。1つ以下なら出さない（page.tsx が空配列で渡す） */
+  /** 取引先タブ。1つ以下なら出さない（page.tsx が空配列で渡す） */
   customerTabs: CustomerTabView[];
-  /** 🔴 見出しの件数は state から数える。得意先タブで絞っていても
+  /** 🔴 見出しの件数は state から数える。取引先タブで絞っていても
    *  「この日の全体」は出し続ける（絞り込みで不足を見落とさないため） */
   totalSiteCount: number;
   totalPlaced: number;
-  /** 得意先タブで絞っているか */
+  /** 取引先タブで絞っているか */
   filtered: boolean;
   /** 枠が0件のときに出す案内 */
   empty: EmptyBoardView;
@@ -920,11 +920,11 @@ export function BoardDnd({
           {state.rows.length === 0 ? (
             <EmptyBoard empty={empty} />
           ) : (
-            // 🔴 得意先の見出しで区切る（2026-11-17・赤尾さんの要望）。
-            //   9/2 は「1件しか無い会社でも1行を占有し右が空く」ため見出しを置かず、カードに得意先名を出していた。
+            // 🔴 取引先の見出しで区切る（2026-11-17・赤尾さんの要望）。
+            //   9/2 は「1件しか無い会社でも1行を占有し右が空く」ため見出しを置かず、カードに取引先名を出していた。
             //   管制は会社のまとまりで探しているので、右が空くことより見出しで探せることを取る。
             //   見出しは同じグリッドの中に全幅で挟む（グリッドを会社ごとに分けない＝列の幅は揃ったまま）。
-            //   カードの得意先名は外した（同じ名前が2回並ぶ）。マスタへのリンクは見出しへ移した。
+            //   カードの取引先名は外した（同じ名前が2回並ぶ）。マスタへのリンクは見出しへ移した。
             //   🔴 1社に絞ったタブでも出す ── 並べ替え（要望②）の入口がここにあり、
             //   並べ替えたいのは件数の多い会社＝絞って見ている会社だから
             <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] items-stretch gap-3">
@@ -947,7 +947,7 @@ export function BoardDnd({
                           {customer.name}
                         </Link>
                       ) : (
-                        <span className="text-[14px] font-semibold text-slate-500">（得意先が未設定）</span>
+                        <span className="text-[14px] font-semibold text-slate-500">（取引先が未設定）</span>
                       )}
                       <span className="t-meta text-slate-500">{g.items.length} 件</span>
                       {editable && customer && sites.length > 1 && (
@@ -1033,7 +1033,7 @@ export function BoardDnd({
               {query && (
                 <div className="t-meta mt-1.5 rounded border border-indigo-200 bg-indigo-50 px-2 py-1 text-slate-700">
                   <span className="font-semibold">盤面に {boardHits.length} 名</span>
-                  {filtered && <span className="text-slate-500">（表示中の得意先の中だけ）</span>}
+                  {filtered && <span className="text-slate-500">（表示中の取引先の中だけ）</span>}
                   {boardHits.length > 0 && (
                     <ul className="mt-0.5 space-y-0.5">
                       {boardHits.slice(0, 8).map((h) => (

@@ -1,15 +1,15 @@
 "use client";
 
 // ─────────────────────────────────────────────────────────
-// 得意先を選ぶ欄（文字を打って絞り込む）
+// 取引先を選ぶ欄（文字を打って絞り込む）
 //
 // 🔴 なぜ <select> をやめたか（2026-11-16・赤尾さんの要望）
-//   得意先は600件ある。<select> は打って探せないので、毎回スクロールで探していた。
+//   取引先は600件ある。<select> は打って探せないので、毎回スクロールで探していた。
 //   配置ボードの「現場を追加」・現場マスタの新規／編集の3か所で同じ部品を使う。
 //
 // 🔴 決まった値は「一覧から選んだもの」だけ。打っただけの文字では決めない。
-//   打ちかけで欄を離れたら、選んであった得意先の名前に戻す。
-//   ＝「表示は東急なのに中身は別の得意先」が起きない。
+//   打ちかけで欄を離れたら、選んであった取引先の名前に戻す。
+//   ＝「表示は東急なのに中身は別の取引先」が起きない。
 //
 // 依存パッケージは足さない（1名体制の原則）。現場検索（AddShiftDialog）と同じ操作感にする
 // ─────────────────────────────────────────────────────────
@@ -37,10 +37,10 @@ export function CustomerPicker({
   customers,
   value,
   onChange,
-  placeholder = "得意先名・ふりがなで検索",
+  placeholder = "取引先名・ふりがなで検索",
 }: {
   customers: CustomerPick[];
-  /** 選んでいる得意先の id。未選択は "" */
+  /** 選んでいる取引先の id。未選択は "" */
   value: string;
   onChange: (id: string) => void;
   placeholder?: string;
@@ -156,7 +156,7 @@ export function CustomerPicker({
             </li>
           ))}
           {matches.length === 0 && (
-            <li className="px-2 py-1.5 text-[13px] text-slate-500">該当する得意先がありません</li>
+            <li className="px-2 py-1.5 text-[13px] text-slate-500">該当する取引先がありません</li>
           )}
           {total > matches.length && (
             <li className="border-t border-slate-100 px-2 py-1 text-[11px] font-medium text-slate-500">

@@ -1,4 +1,4 @@
-// 隊員の稼働履歴／得意先の現場一覧（2026-09-09）。どちらも読むだけ。
+// 隊員の稼働履歴／取引先の現場一覧（2026-09-09）。どちらも読むだけ。
 //
 // 🔴 読むだけにしてある理由は現場の配置枠と同じ。
 //   稼働を直すのは配置ボード、現場を直すのは現場詳細。同じ操作を2か所に作らない。
@@ -111,10 +111,10 @@ export function GuardAssignmentList({ rows }: { rows: GuardAssignmentRow[] }) {
   );
 }
 
-/** 得意先が持つ現場。A表は得意先ごとに現場が束ねられているので、この単位が要る */
+/** 取引先が持つ現場。A表は取引先ごとに現場が束ねられているので、この単位が要る */
 export function CustomerSiteList({ rows }: { rows: CustomerSiteRow[] }) {
   return (
-    <Section title="この得意先の現場" hint="A表は得意先ごとに現場が並ぶ">
+    <Section title="この取引先の現場" hint="A表は取引先ごとに現場が並ぶ">
       <div className="max-h-96 overflow-auto">
         <table className="w-full text-[13px]">
           <thead className="sticky top-0 bg-white">
@@ -130,7 +130,7 @@ export function CustomerSiteList({ rows }: { rows: CustomerSiteRow[] }) {
             {rows.length === 0 && (
               <tr>
                 <td colSpan={5} className="py-2 text-slate-400">
-                  この得意先の現場はありません。
+                  この取引先の現場はありません。
                 </td>
               </tr>
             )}

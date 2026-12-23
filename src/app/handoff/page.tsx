@@ -171,15 +171,15 @@ export default async function HandoffPage({
               警備先番号が見つからない枠が {data.missing.length} 件あります。このままではべんり君が送信を止めるため、ダウンロードできません。
             </p>
             <p className="t-meta mt-0.5 text-rose-700">
-              〈得意先 × 区分〉の組み合わせが勤務マスタにありません。現場の得意先が正しいか、取込で勤務マスタを入れ直したかを確かめてください。
+              〈取引先 × 区分〉の組み合わせが勤務マスタにありません。現場の取引先が正しいか、取込で勤務マスタを入れ直したかを確かめてください。
             </p>
             <ul className="mt-1 list-disc pl-5">
               {data.missing.map((m, i) => (
                 <li key={i}>
-                  {m.siteName}（{m.customerName ?? "得意先が未設定"} × {m.kindLabel}）
+                  {m.siteName}（{m.customerName ?? "取引先が未設定"} × {m.kindLabel}）
                   {m.noCustomerCode && (
                     <span className="font-semibold">
-                      ─ この得意先は担当コードが未登録です。べんり君で登録されたコードを得意先マスタに入れてください
+                      ─ この取引先は担当コードが未登録です。べんり君で登録されたコードを取引先マスタに入れてください
                     </span>
                   )}
                 </li>

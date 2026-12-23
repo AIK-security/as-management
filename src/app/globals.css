@@ -34,7 +34,7 @@ body {
   font-weight: 600;
   letter-spacing: -0.01em;
 }
-.t-customer {      /* 得意先：現場名に従属 */
+.t-customer {      /* 取引先：現場名に従属 */
   font-size: 13px;
   font-weight: 500;
 }

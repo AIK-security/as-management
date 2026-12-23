@@ -89,7 +89,7 @@ export type BoardData = {
   jurisdictions: Jurisdiction[];
   group: BoardShiftGroup;
   rows: ShiftRow[];
-  /** rows を得意先でまとめたもの。画面はこちらを描く（並び順は BoardGroup を参照） */
+  /** rows を取引先でまとめたもの。画面はこちらを描く（並び順は BoardGroup を参照） */
   groups: BoardGroup[];
   /** 未配置の隊員（プール） */
   pool: GuardView[];
@@ -109,7 +109,7 @@ export type BoardData = {
    *   （今は全件でも一瞬で、検索の往復を挟まないほうが速い）
    */
   sitePicks: SitePick[];
-  /** 新規現場を作るときに選ぶ得意先。ShiftMax 由来のマスタなので**選ぶだけ**（新規作成はしない） */
+  /** 新規現場を作るときに選ぶ取引先。ShiftMax 由来のマスタなので**選ぶだけ**（新規作成はしない） */
   customerPicks: { id: string; name: string; name_kana: string | null }[];
   warnings: BoardWarning[];
   counts: { draft: number; confirmed: number; shortage: number };
@@ -200,7 +200,7 @@ export async function getBoardData(params: BoardParams = {}): Promise<BoardData>
   const jurisdiction =
     jurisdictions.find((j) => j.code === params.jurisdictionCode) ?? jurisdictions[0];
 
-  // 枠（現場・得意先・必要資格を同時に引く）
+  // 枠（現場・取引先・必要資格を同時に引く）
   // 🔴 経験（★）がこの結果の現場で絞るので、Promise.all の外で先に投げておく（2026-10-06）
   //   Promise.resolve で包むのは、supabase-js の問い合わせが**then を呼ぶたびに投げ直す**ため。
   //   包まずに2か所から待つと、同じ問い合わせが2回飛ぶ
@@ -222,7 +222,7 @@ export async function getBoardData(params: BoardParams = {}): Promise<BoardData>
       .eq("jurisdiction_id", jurisdiction.id)
       .in("work_kind", GROUP_WORK_KINDS[group])
       // 🔴 ここで付ける順序は**グループの中の順序**になる（2026-09-02 決定）。
-      //    得意先でまとめたあと、そのまとまりの中は開始時刻順。
+      //    取引先でまとめたあと、そのまとまりの中は開始時刻順。
       //    id を最後に入れるのは同時刻の並びを毎回同じにするため
       //    （seed の id は連番由来なので安定する）。
       .order("start_h")
@@ -341,8 +341,8 @@ export async function getBoardData(params: BoardParams = {}): Promise<BoardData>
       .eq("status", "active")
       .order("name"),
 
-    // 🔴 得意先は600件超で育つ。1,000行で黙って切れるので fetchAll を通す（2026-11-16）。
-    //   ふりがなは「現場を追加」の得意先検索で使う
+    // 🔴 取引先は600件超で育つ。1,000行で黙って切れるので fetchAll を通す（2026-11-16）。
+    //   ふりがなは「現場を追加」の取引先検索で使う
     fetchAll((from, to) =>
       supabase
         .from("customers")
@@ -753,9 +753,9 @@ export async function getBoardData(params: BoardParams = {}): Promise<BoardData>
 // ─────────────────────────────────────────────────────────
 
 /**
- * 得意先ごとにまとめる。
+ * 取引先ごとにまとめる。
  *
- * 🔴 グループの並びは**得意先名（フリガナ優先）順で固定**する（2026-09-02 決定）。
+ * 🔴 グループの並びは**取引先名（フリガナ優先）順で固定**する（2026-09-02 決定）。
  *   「その日いちばん早い枠の時刻順」も検討したが、**日によって会社の並びが変わる**。
  *   40現場を毎日見る作業では、探す場所が固定であることのほうが効く。
  *   当日変更で枠が増減しても、他社のカード位置がずれない利点もある。
@@ -786,12 +786,12 @@ function groupByCustomer(rows: ShiftRow[]): BoardGroup[] {
   const collator = new Intl.Collator("ja");
   const sortKey = (g: BoardGroup) => g.customer?.name_kana || g.customer?.name || "";
 
-  // 🔴 得意先の中は、管制が決めた順（sites.board_order・2026-11-17）を先に効かせる。
+  // 🔴 取引先の中は、管制が決めた順（sites.board_order・2026-11-17）を先に効かせる。
   //   番号の無い現場はその後ろ。sort は安定なので、番号の無いもの・同じ現場の2枠は開始時刻順のまま
   for (const g of map.values()) g.rows.sort((a, b) => compareBoardOrder(a.site, b.site));
 
   return [...map.values()].sort((a, b) => {
-    // 得意先が紐づいていない現場は最後にまとめる（データ不備が埋もれないように）
+    // 取引先が紐づいていない現場は最後にまとめる（データ不備が埋もれないように）
     if (!a.customer !== !b.customer) return a.customer ? -1 : 1;
     return collator.compare(sortKey(a), sortKey(b));
   });

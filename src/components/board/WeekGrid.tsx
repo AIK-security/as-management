@@ -289,7 +289,7 @@ export function WeekGrid({
       {/*
         🔴 table-fixed が要る（2026-09-15）。
           既定の table-layout:auto は**中身に合わせて列を広げる**ため、
-          隊員名や得意先名が長いと w-[150px] の指定を押しのけて横に伸び、
+          隊員名や取引先名が長いと w-[150px] の指定を押しのけて横に伸び、
           7日が1画面に入らなくなる。`truncate` も効かない
           （幅が確定していない列では省略記号にする基準が無い）。
       */}
@@ -342,13 +342,13 @@ export function WeekGrid({
                     </th>
                   </tr>
                 )}
-              {/* 得意先の見出し。A表の実物が得意先で束ねている */}
+              {/* 取引先の見出し。A表の実物が取引先で束ねている */}
               <tr>
                 <th
                   colSpan={8}
                   className="sticky left-0 border border-slate-200 bg-slate-100 px-2 py-1 text-left text-[12px] font-semibold text-slate-700 print:static"
                 >
-                  {g.customer?.name ?? "（得意先が未設定）"}
+                  {g.customer?.name ?? "（取引先が未設定）"}
                 </th>
               </tr>
               {g.rows.map((row) => (

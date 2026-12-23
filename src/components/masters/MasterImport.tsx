@@ -5,7 +5,7 @@
 // 流れ：ファイルを選ぶ → **その場で読んで検証し、件数とエラーを見せる** → 確定して取り込む。
 // 🔴 読み込んだ瞬間には書き込まない。1,593 行が黙って入るのが一番こわい。
 //
-// 🔴 種別（隊員／勤務マスター／現場一覧／得意先）は見出しから自動で判定する。
+// 🔴 種別（隊員／勤務マスター／現場一覧／取引先）は見出しから自動で判定する。
 //   選ばせると選び間違いが起きるし、CSV 側に答えが書いてある。
 import { useRef, useState } from "react";
 import { decodeCsvBytes } from "@/lib/csv";
@@ -239,7 +239,7 @@ export function MasterImport() {
           )}
           {(done.linkedCustomers?.length ?? 0) > 0 && (
             <p className="text-[12px] text-slate-600">
-              担当コードが未登録だった得意先にコードを付けました（{done.linkedCustomers?.length} 件）：
+              担当コードが未登録だった取引先にコードを付けました（{done.linkedCustomers?.length} 件）：
               <span>{done.linkedCustomers?.join("、")}</span>
             </p>
           )}

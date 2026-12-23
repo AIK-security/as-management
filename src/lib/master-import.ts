@@ -7,18 +7,20 @@
 //   ＝ 9/09 の自戒「tsc と eslint が通ってもビルドは落ちる」への対処。
 //
 // 🔴 列の定義は `docs/shiftmax-api-analysis.md` §7（2026-09-09 に実測で訂正した版）。
-//   社員10列（B〜K）／勤務24列（B〜Y）／得意先10列（B〜K）。
+//   社員10列（B〜K）／勤務24列（B〜Y）／取引先10列（B〜K）。
 //   **見出しの名前で突き合わせる**（列の位置では見ない）。理由は2つ：
 //   ① べんり君のシートは A 列が空のことがあり、CSV 化の仕方で桁がずれる
-//   ② ShiftMax 側に表記ゆれがある（得意先 F 列の実際の見出しは `部署名メイ`）
+//   ② ShiftMax 側に表記ゆれがある（取引先 F 列の実際の見出しは `部署名メイ`）
 
 import { parseCsv } from "@/lib/csv";
 
-// 🔴 2026-10-02：勤務マスターは「現場」ではなく〈得意先×区分〉→ 警備先番号の対応表として
+// 🔴 2026-10-02：勤務マスターは「現場」ではなく〈取引先×区分〉→ 警備先番号の対応表として
 //   `duty_codes` へ入れる。現場は実データから起こした一覧（scripts/extract-sites.py）で入れる。
 //   （docs/data-gap-20260917.md §2・§7）
 export type MasterKind = "guards" | "duties" | "sites" | "customers";
 
+// 🔴 画面の呼び名は「取引先」に揃えた（2026-12-23）が、「得意先マスター」「得意先番号」は
+//   べんり君のシート名・列名なので変えない。変えると取り込み（見出しの判定）と案内が合わなくなる。
 export const KIND_LABEL: Record<MasterKind, string> = {
   guards: "社員マスター（隊員）",
   duties: "勤務マスター（警備先番号）",
@@ -70,7 +72,7 @@ export type GuardImportRow = {
   department_name: string | null;
 };
 
-/** 勤務マスターの1行。現場ではなく〈得意先×区分〉に振られた番号。 */
+/** 勤務マスターの1行。現場ではなく〈取引先×区分〉に振られた番号。 */
 export type DutyImportRow = {
   guard_target_no: string;
   sm_site_code: string;
@@ -83,7 +85,7 @@ export type DutyImportRow = {
 
 /**
  * 現場一覧の1行。🔴 現場コードは持たない（DB が振る）。
- *   既存の現場とは〈現場名 × 得意先〉で突き合わせる。
+ *   既存の現場とは〈現場名 × 取引先〉で突き合わせる。
  */
 export type SiteImportRow = {
   name: string;
@@ -98,7 +100,7 @@ export type SiteImportRow = {
   has_plan: boolean;
   customer_code: string | null;
   customer_no: string | null;
-  /** 得意先の突合キー（`customers.staff_code`）。ここでは id に解決しない。 */
+  /** 取引先の突合キー（`customers.staff_code`）。ここでは id に解決しない。 */
   customer_staff_code: string | null;
   billing_no: string | null;
   jurisdiction_code: string;
@@ -172,8 +174,8 @@ function flag(v: string | undefined): boolean | undefined {
 
 /**
  * 部署コード。🔴 **`0` は「部署なし」**（2026-10-02・実データで判明）。
- *   ShiftMax は部署の無い得意先・現場に `0`（名前は空）を入れている（得意先603件すべて・現場・社員1件）。
- *   これを部署として作ると、東京と千葉の得意先が同じ部署「0」にぶら下がり、
+ *   ShiftMax は部署の無い取引先・現場に `0`（名前は空）を入れている（取引先603件すべて・現場・社員1件）。
+ *   これを部署として作ると、東京と千葉の取引先が同じ部署「0」にぶら下がり、
  *   部署と管轄の整合の外部キー（20260924000000_consistency_guards.sql）で取込が丸ごと落ちる。
  */
 function deptCode(v: string | undefined): string | null {
@@ -363,14 +365,14 @@ export function parseMasterCsv(text: string): ParseResult {
     const at = cellOf(cells);
     const name = orNull(at("現場"));
     if (!name) return errors.push({ row: line, message: "現場名が空です。" });
-    // 🔴 同じ現場名でも得意先が違えば別の現場（駅名の現場に別の元請けが入る ─ 10/2 確認）
+    // 🔴 同じ現場名でも取引先が違えば別の現場（駅名の現場に別の元請けが入る ─ 10/2 確認）
     const staff = orNull(at("担当コード"));
     const key = `${name}\u0000${staff ?? ""}`;
     const dup = seen.get(key);
     if (dup) {
       return errors.push({
         row: line,
-        message: `現場「${name}」（同じ得意先）が ${dup} 行目と重複しています。`,
+        message: `現場「${name}」（同じ取引先）が ${dup} 行目と重複しています。`,
       });
     }
     seen.set(key, line);

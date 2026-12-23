@@ -179,7 +179,7 @@ export default async function WeekPage({
           ))}
         </div>
 
-        {/* 🔴 A表の紙（2026-10-08）。日勤だけ、神奈川支部の得意先があるときだけ出す（見やすさ優先）。
+        {/* 🔴 A表の紙（2026-10-08）。日勤だけ、神奈川支部の取引先があるときだけ出す（見やすさ優先）。
             夜勤は1枚に上下で並べるので切り替えは要らない */}
         {week.sheet && week.hasKanagawa && (
           <div className="flex overflow-hidden rounded-md border-2 border-slate-300">

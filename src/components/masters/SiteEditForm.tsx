@@ -282,7 +282,7 @@ export function SiteEditForm({
 
           <Section title="所属">
             <div className="grid grid-cols-2 gap-2">
-              <Field label="得意先" hint="必須">
+              <Field label="取引先" hint="必須">
                 <CustomerPicker
                   customers={options.customers}
                   value={customerId}

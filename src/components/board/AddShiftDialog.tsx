@@ -103,7 +103,7 @@ export function AddShiftDialog({
     }
     return out;
   })();
-  // 新規現場のときだけ使う。既存現場は現場マスタ側が得意先を持っている
+  // 新規現場のときだけ使う。既存現場は現場マスタ側が取引先を持っている
   const [customerId, setCustomerId] = useState("");
 
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -175,7 +175,7 @@ export function AddShiftDialog({
         return;
       }
       setConflicts(null);
-      // 🔴 同じ得意先に同じ名前の現場があった（2026-12-07）。新しくは作られていない。
+      // 🔴 同じ取引先に同じ名前の現場があった（2026-12-07）。新しくは作られていない。
       //   その現場を選び直す。🔴 時刻は**上書きしない**（choose() は使わない）。
       //   打ち込んだ時刻を現場のひな形で黙って差し替えると、押し直したときに別の時刻で作られる。
       //   候補に無いのは、前回の失敗で現場だけが残り、盤面がまだ読み直されていない場合。
@@ -212,10 +212,10 @@ export function AddShiftDialog({
     }
 
     // 🔴 追加した枠が**必ず見える**ところへ画面を動かす（2026-09-07）。
-    //   得意先タブで絞っていると、別の得意先（新規現場なら得意先なし）の枠は
+    //   取引先タブで絞っていると、別の取引先（新規現場なら取引先なし）の枠は
     //   絞り込みの外に落ちて**画面に出ない**。作ったのに出てこないと
     //   「壊れている」と読まれる ─ 実際そう見えた。
-    //   ・得意先の絞り込み（c）は外す
+    //   ・取引先の絞り込み（c）は外す
     //   ・日勤／夜勤のペインは、いま作った勤務区分のほうへ合わせる
     const q = new URLSearchParams(searchParams.toString());
     q.delete("c");
@@ -268,7 +268,7 @@ export function AddShiftDialog({
   }
 
   // 🔴 作る日が0件のときは押させない（期間の指定ミス・全曜日オフ）
-  // 🔴 新しい現場は得意先が必須（2026-10-02）。現場は〈現場名 × 得意先〉で1件のため
+  // 🔴 新しい現場は取引先が必須（2026-10-02）。現場は〈現場名 × 取引先〉で1件のため
   const canSubmit =
     (picked !== null || (query.trim().length > 0 && customerId !== "")) &&
     !pending &&
@@ -338,7 +338,7 @@ export function AddShiftDialog({
                 >
                   <span className="truncate text-[13px] text-slate-900">{s.name}</span>
                   <span className="ml-auto shrink-0 text-[11px] font-medium text-slate-500">
-                    {s.customerName ?? "（得意先が未設定）"}
+                    {s.customerName ?? "（取引先が未設定）"}
                   </span>
                 </button>
               </li>
@@ -360,15 +360,15 @@ export function AddShiftDialog({
           </div>
         )}
 
-        {/* 🔴 得意先は**新規現場のときだけ**聞く（2026-09-07）。
-            既存現場は現場マスタが得意先を持っているので、ここで聞くと
+        {/* 🔴 取引先は**新規現場のときだけ**聞く（2026-09-07）。
+            既存現場は現場マスタが取引先を持っているので、ここで聞くと
             「どちらが本当か」が二重になる。
-            🔴 得意先そのものの新規作成はしない ─ ShiftMax 由来のマスタで、
+            🔴 取引先そのものの新規作成はしない ─ ShiftMax 由来のマスタで、
             請求（第2弾）の突き合わせに使うため、勝手に増やすと合わなくなる。 */}
         {!picked && (
           <label className="mt-2 flex flex-col gap-0.5">
             <span className="text-[11px] font-medium text-slate-500">
-              得意先（新しい現場に設定します・必須）
+              取引先（新しい現場に設定します・必須）
             </span>
             <CustomerPicker customers={customerPicks} value={customerId} onChange={setCustomerId} />
           </label>

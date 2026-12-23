@@ -70,8 +70,8 @@ export async function updateSite(input: SiteInput): Promise<ActionResult> {
   if (!input.name.trim()) return { ok: false, message: "現場名を入れてください。" };
   if (!input.shortName.trim()) return { ok: false, message: "略称を入れてください。" };
   if (!input.jurisdictionId) return { ok: false, message: "管轄を選んでください。" };
-  // 🔴 得意先は必須（2026-10-02）。現場は〈現場名 × 得意先〉で1件
-  if (!input.customerId) return { ok: false, message: "得意先を選んでください。" };
+  // 🔴 取引先は必須（2026-10-02）。現場は〈現場名 × 取引先〉で1件
+  if (!input.customerId) return { ok: false, message: "取引先を選んでください。" };
   // 🔴 時と分は組。片方だけ入った状態を通さない。
   //   Server Action は URL なので、画面側の検査だけに頼らない。
   if (
@@ -204,18 +204,18 @@ export async function createSite(input: {
   const name = input.name.trim();
   if (!name) return { ok: false, message: "現場名を入れてください。" };
   if (!input.jurisdictionId) return { ok: false, message: "管轄を選んでください。" };
-  if (!input.customerId) return { ok: false, message: "得意先を選んでください。" };
+  if (!input.customerId) return { ok: false, message: "取引先を選んでください。" };
 
   const supabase = await createClient();
 
-  // 🔴 同じ得意先に同じ名前の現場があれば作らない（2026-12-07・site-duplicate.ts）
+  // 🔴 同じ取引先に同じ名前の現場があれば作らない（2026-12-07・site-duplicate.ts）
   const { site: same, error: sError } = await findSameNameSite(supabase, input.customerId, name);
   if (sError) return { ok: false, message: toMessage(sError) };
   if (same) {
     return {
       ok: false,
       message:
-        `同じ得意先に「${same.name}」（${same.site_code}）が既にあります` +
+        `同じ取引先に「${same.name}」（${same.site_code}）が既にあります` +
         (same.status === "active" ? "。現場の一覧から開いてください。" : "（停止中）。一覧から開いて再開してください。"),
     };
   }

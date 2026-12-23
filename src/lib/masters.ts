@@ -8,7 +8,7 @@
 //   1つの関数に押し込むと、どちらの都合で書かれた分岐か読めなくなる（設計原則3）。
 //
 // 🔴 実データの件数を前提にする。
-//   現場 1,593 / 隊員 254+協力会社 / 得意先 603（CLAUDE.md）。
+//   現場 1,593 / 隊員 254+協力会社 / 取引先 603（CLAUDE.md）。
 //   ダミーは42件・104名だが、**全件を画面へ送る作りにしない**。
 //   検索とページ送りは最初からサーバ側で行う
 //   （配置ボードの現場候補は全件送りのままで、実データ移行時の宿題として残っている）。
@@ -126,7 +126,7 @@ function rangeFor(page: number): [number, number] {
 // 現場（S-10）
 //
 // 🔴 一覧はビュー site_list から読む（20261002200000_master_list_views.sql）。
-//   得意先名・管轄名を普通の列として持つので、並べ替え・絞り込み・検索が単純に書ける。
+//   取引先名・管轄名を普通の列として持つので、並べ替え・絞り込み・検索が単純に書ける。
 // ─────────────────────────────────────────────────────────
 
 export type SiteRow = {
@@ -172,7 +172,7 @@ export async function listSites(query: MasterQuery): Promise<MasterList<SiteRow>
     );
 
   // 🔴 検索対象は「管制が手元の紙に持っている値」に合わせる。
-  //   現場名・略称・フリガナ・現場コード・住所・**得意先名**（2026-10-02 追加）
+  //   現場名・略称・フリガナ・現場コード・住所・**取引先名**（2026-10-02 追加）
   if (q) {
     base = base.or(
       `name.ilike.%${q}%,short_name.ilike.%${q}%,name_kana.ilike.%${q}%,site_code.ilike.%${q}%,address.ilike.%${q}%,customer_name.ilike.%${q}%`,
@@ -283,7 +283,7 @@ export async function listGuards(query: MasterQuery): Promise<MasterList<GuardRo
 }
 
 // ─────────────────────────────────────────────────────────
-// 得意先（S-12）
+// 取引先（S-12）
 // ─────────────────────────────────────────────────────────
 
 export type CustomerRow = {
@@ -291,18 +291,18 @@ export type CustomerRow = {
   staff_code: string | null;
   name: string;
   name_kana: string | null;
-  /** 担当名。得意先は「顧客名」より担当で呼ばれることがある */
+  /** 担当名。取引先は取引先名より担当で呼ばれることがある */
   contact_name: string | null;
   billing_no: string | null;
   billing_name: string | null;
   jurisdiction_name: string | null;
   /** 🔴 customers に status 列は無い（2026-09-08 にマイグレーションで確認）。
    *   有効・無効の区別はこのマスタでは持っていない。 */
-  /** 現場数。得意先の規模がひと目で分かる（「1社で20件超」＝管制の実感） */
+  /** 現場数。取引先の規模がひと目で分かる（「1社で20件超」＝管制の実感） */
   site_count: number;
 };
 
-/** 得意先一覧の並べ替え。既定はフリガナ順 */
+/** 取引先一覧の並べ替え。既定はフリガナ順 */
 const CUSTOMER_SORTS: SortMap = {
   code: ["staff_code_sort"],
   name: ["name_kana_sort", "name"],
@@ -334,7 +334,7 @@ export async function listCustomers(query: MasterQuery): Promise<MasterList<Cust
   for (const c of cols) base = base.order(c, { ascending, nullsFirst: false });
 
   const { data, count, error } = await base.range(from, to);
-  if (error) throw new Error(`得意先マスタの取得に失敗しました: ${error.message}`);
+  if (error) throw new Error(`取引先マスタの取得に失敗しました: ${error.message}`);
 
   return toList((data ?? []) as CustomerRow[], count ?? 0, page);
 }
@@ -470,8 +470,8 @@ export async function listNgEntries({ q, page }: MasterQuery): Promise<MasterLis
 type SiteWithCustomer = { id: string; name: string; customer: { name: string } | null };
 
 /**
- * 現場を名前で見せるときの表記。**得意先名を添える**（2026-10-02）。
- * 🔴 現場は〈現場名 × 得意先〉で1件のため、同じ名前の現場がありうる
+ * 現場を名前で見せるときの表記。**取引先名を添える**（2026-10-02）。
+ * 🔴 現場は〈現場名 × 取引先〉で1件のため、同じ名前の現場がありうる
  *   （7月実データで「東門前」「梶が谷」など駅名の現場に別の元請け）。名前だけでは選び分けられない。
  */
 function siteLabel(s: SiteWithCustomer): string {
@@ -546,11 +546,11 @@ export async function getSite(id: string): Promise<SiteDetail | null> {
   return (data as SiteDetail | null) ?? null;
 }
 
-/** 編集フォームの選択肢。得意先・管轄・部署 */
+/** 編集フォームの選択肢。取引先・管轄・部署 */
 export async function getSiteFormOptions() {
   const supabase = await createClient();
   const [cus, jur, dep] = await Promise.all([
-    // 🔴 得意先は600件超で育つ。1,000行で黙って切れるので fetchAll を通す（2026-11-16）
+    // 🔴 取引先は600件超で育つ。1,000行で黙って切れるので fetchAll を通す（2026-11-16）
     fetchAll((from, to) =>
       supabase
         .from("customers")
@@ -763,10 +763,10 @@ export async function countGuardRefs(guardId: string): Promise<GuardRefs> {
 }
 
 // ─────────────────────────────────────────────────────────
-// 得意先の詳細（S-12 編集）2026-09-09
+// 取引先の詳細（S-12 編集）2026-09-09
 //
 // 🔴 customers に status 列は無い（2026-09-08 に確認）。
-//   「使っていない得意先」を止める手段がマスタ側に無いということなので、
+//   「使っていない取引先」を止める手段がマスタ側に無いということなので、
 //   状態の選択肢は**出さない**。無い列を画面に描くと、押しても効かない欄になる。
 // ─────────────────────────────────────────────────────────
 
@@ -793,11 +793,11 @@ export async function getCustomer(id: string): Promise<CustomerDetail | null> {
     )
     .eq("id", id)
     .maybeSingle();
-  if (error) throw new Error(`得意先の取得に失敗しました: ${error.message}`);
+  if (error) throw new Error(`取引先の取得に失敗しました: ${error.message}`);
   return (data as CustomerDetail | null) ?? null;
 }
 
-/** 編集フォームの選択肢。管轄・部署（得意先は会社・資格を持たない） */
+/** 編集フォームの選択肢。管轄・部署（取引先は会社・資格を持たない） */
 export async function getCustomerFormOptions() {
   const supabase = await createClient();
   const [jur, dep] = await Promise.all([
@@ -812,7 +812,7 @@ export async function getCustomerFormOptions() {
 }
 
 /**
- * 得意先を消すと何が邪魔をするかを数える。
+ * 取引先を消すと何が邪魔をするかを数える。
  *
  * 🔴 customers を参照しているのは sites だけ（board_core.sql:178・cascade 無し）。
  *   現場が1件でもあれば DB が拒む。**現場が消えるより拒まれるほうが安全**。
@@ -947,10 +947,10 @@ export async function getSiteNgEntries(siteId: string): Promise<SiteNgRow[]> {
 }
 
 // ─────────────────────────────────────────────────────────
-// 隊員・得意先に紐づくもの（2026-09-09）
+// 隊員・取引先に紐づくもの（2026-09-09）
 //
 // 🔴 「情報をそれぞれの枠から確認や編集ができないと使えたもんじゃない」（柴山）。
-//   隊員を開いて**いつどこに行ったか**が見えない、得意先を開いて**どの現場を持つか**が
+//   隊員を開いて**いつどこに行ったか**が見えない、取引先を開いて**どの現場を持つか**が
 //   見えないのでは、台帳として使えない。
 // ─────────────────────────────────────────────────────────
 

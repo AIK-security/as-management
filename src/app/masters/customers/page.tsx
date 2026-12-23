@@ -1,11 +1,11 @@
-// S-12 得意先マスタ 一覧（2026-09-08）
+// S-12 取引先マスタ 一覧（2026-09-08）
 //
 // 🔴 現場数を出す。
 //   「毎日たくさん現場をくれる会社が1社、残りは数社」というのが管制の実感で
-//   （screen-design.md §2-3）、配置ボードの得意先タブもその前提で作ってある。
+//   （screen-design.md §2-3）、配置ボードの取引先タブもその前提で作ってある。
 //   一覧でも規模が見えないと、タブの並びと頭の中が繋がらない。
 //
-// 🔴 得意先は新規作成しない（2026-09-07 決定）。
+// 🔴 取引先は新規作成しない（2026-09-07 決定）。
 //   ShiftMax 由来のマスタで、請求（第2弾）の突き合わせに使うため。
 //   ここは**閲覧だけ**で正しい。
 import Link from "next/link";
@@ -52,7 +52,7 @@ export default async function CustomersPage({
           action={ACTION}
           q={query.q}
           query={query}
-          placeholder="得意先名・フリガナ・担当コードで検索"
+          placeholder="取引先名・フリガナ・担当コードで検索"
           filters={[
             {
               name: "j",
@@ -64,10 +64,10 @@ export default async function CustomersPage({
         <div className="flex items-center gap-2">
           <Pager action={ACTION} q={query.q} query={query} list={list} />
           {/* 🔴 新規登録の入口（2026-09-09）。これまで一覧に入口が無く、
-              現場は配置ボード経由の仮番号でしか作れず、隊員・得意先は作れなかった。
+              現場は配置ボード経由の仮番号でしか作れず、隊員・取引先は作れなかった。
               権限の出し分けはしない ─ 押した先の requireRole() と RLS で止める。 */}
           <Link href="/masters/customers/new" className="rounded-md bg-indigo-600 px-3 py-1.5 text-[14px] font-semibold text-white shadow-sm transition-all duration-150 ease-in-out hover:bg-indigo-700">
-            ＋ 得意先を新規登録
+            ＋ 取引先を新規登録
           </Link>
         </div>
       </div>
@@ -80,7 +80,7 @@ export default async function CustomersPage({
               担当コード
             </SortTh>
             <SortTh {...sortProps} sortKey="name" isDefault>
-              得意先名
+              取引先名
             </SortTh>
             <Th>フリガナ</Th>
             <Th>担当</Th>

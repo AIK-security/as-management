@@ -15,7 +15,7 @@
 //
 // 🔴 段2-③（2026-09-03）で本体を BoardDnd（クライアント）へ移した。
 //    ここに残るのは**サーバでしかできないこと**だけ ─ 認可・取得・ヘッダ。
-//    得意先タブと空表示は Link を含むのでサーバで描き、
+//    取引先タブと空表示は Link を含むのでサーバで描き、
 //    ReactNode として BoardDnd に差し込む（クライアントに Link の生成を持ち込まない）。
 
 import Link from "next/link";
@@ -93,10 +93,10 @@ export default async function BoardPage({
 
   const placed = board.rows.reduce((n, r) => n + r.plates.length, 0);
 
-  // ── 得意先タブ ──────────────────────────────────────
+  // ── 取引先タブ ──────────────────────────────────────
   // 🔴 実態は「毎日たくさん現場をくれる会社が1社、残りは数社」（管制の実感）。
   //   1社で20件超になるため、全件を1画面に積むと他社が下へ流れて見えなくなる。
-  //   → 得意先で切り替えられるようにし、**カードからは得意先名を外す**。
+  //   → 取引先で切り替えられるようにし、**カードからは取引先名を外す**。
   //
   /** 現在の絞り込みを保ったまま、一部だけ差し替えた URL を作る */
   const hrefWith = (patch: { date?: string; group?: string; j?: string; c?: string }) => {
@@ -111,7 +111,7 @@ export default async function BoardPage({
     return `/board?${q.toString()}`;
   };
 
-  // 🔴 タブの並びはグループと同じ「得意先名順で固定」。件数順にすると
+  // 🔴 タブの並びはグループと同じ「取引先名順で固定」。件数順にすると
   //   日によって位置が変わり、探す場所を覚えられなくなる。
   const selectedCustomer = sp.c ?? "";
   const visibleGroups = selectedCustomer
@@ -120,13 +120,13 @@ export default async function BoardPage({
 
   // 🔴 グループごとにグリッドを分けない（2026-09-02 変更）。
   //   分けると1件しかない会社でも1行を占有し、右側が丸ごと空く。
-  //   得意先の順（groups の並び）を保ったまま**1本のグリッドに流し込んで上から詰める**。
-  //   まとまりは「カード内の得意先名」と「並び順」で示す。
+  //   取引先の順（groups の並び）を保ったまま**1本のグリッドに流し込んで上から詰める**。
+  //   まとまりは「カード内の取引先名」と「並び順」で示す。
   const visibleRows = visibleGroups.flatMap((g) => g.rows);
-  // 🔴 2026-11-17：カードの得意先名をやめ、得意先の見出しで区切る（BoardDnd）
+  // 🔴 2026-11-17：カードの取引先名をやめ、取引先の見出しで区切る（BoardDnd）
 
   // 🔴 一括確定の対象は**いま表示している**仮組みの枠だけ。
-  //   得意先タブで絞っているときに画面外の枠まで確定すると、
+  //   取引先タブで絞っているときに画面外の枠まで確定すると、
   //   「押した範囲」と「変わった範囲」が食い違う。
   //   🔴 中止の枠は対象外（2026-09-07）。誰も行かない枠を確定しても意味がなく、
   //      「一括確定を押したのに件数が合わない」という不信のもとになる。
@@ -134,7 +134,7 @@ export default async function BoardPage({
     .filter((r) => r.shift.status === "draft" && r.shift.cancelled_at === null)
     .map((r) => r.shift.id);
 
-  // 🔴 タブの並びはグループと同じ「得意先名順で固定」。件数順にすると
+  // 🔴 タブの並びはグループと同じ「取引先名順で固定」。件数順にすると
   //   日によって位置が変わり、探す場所を覚えられなくなる。
   //   1社しか無い日はタブ自体を出さない（切り替える先が無い）。
   const customerTabs =
@@ -151,7 +151,7 @@ export default async function BoardPage({
           ...board.groups.map((g) => ({
             id: g.customer?.id ?? "__none__",
             href: hrefWith({ c: g.customer?.id ?? "" }),
-            label: g.customer?.name ?? "（得意先が未設定）",
+            label: g.customer?.name ?? "（取引先が未設定）",
             count: g.siteCount,
             shortage: Math.max(0, g.headcount - g.placed),
             active: selectedCustomer === (g.customer?.id ?? ""),
@@ -177,7 +177,7 @@ export default async function BoardPage({
           </Link>
           {/* 🔴 日付を押すとカレンダー（2026-10-09）。入力欄・［表示］・［今日］は外した ──
               同じ日付が2回出て邪魔だった（柴山）。今日へはカレンダーの［今日］で移る。
-              管轄と日勤夜勤は引き継ぐ。得意先の絞り込みは外す（別の日には無い得意先がある） */}
+              管轄と日勤夜勤は引き継ぐ。取引先の絞り込みは外す（別の日には無い取引先がある） */}
           <DatePickerLabel
             action="/board"
             name="date"
@@ -227,7 +227,7 @@ export default async function BoardPage({
               ⚠️ 出し分けは見た目の話。実際の防御は RLS と Server Action 側で行う。 */}
           {editable && (
             <>
-              {/* 🔴 対象は**いま表示している**仮組みの枠。得意先タブで絞っていればその範囲 */}
+              {/* 🔴 対象は**いま表示している**仮組みの枠。取引先タブで絞っていればその範囲 */}
               {/* 🔴 「現場を追加」は一括確定の**左**に置く。
                   作る → 人を入れる → 確定する、の順に手が動く */}
               <AddShiftDialog
@@ -284,7 +284,7 @@ export default async function BoardPage({
       {/* ══ 本体（D&D はクライアント側） ═══════════════════ */}
       {/* 🔴 渡すのはプレーンなデータだけ。JSX を境界越しに渡さない。
           Link はクライアント側でも動くので、markup は BoardDnd 側で組む
-          （2026-09-03 修正。理由は BoardDnd.tsx の「得意先タブ・空表示」節） */}
+          （2026-09-03 修正。理由は BoardDnd.tsx の「取引先タブ・空表示」節） */}
       <BoardDnd
         rows={visibleRows}
         pool={board.pool}
@@ -329,7 +329,7 @@ export default async function BoardPage({
             // 🔴 重なりだけ2列ぶんを使い、省略もしない（2026-09-04）。
             //   ここだけが「直さないと確定できない」警告で、文面も長い
             //   （相手が別の管轄・別の勤務にいることが多いため、
-            //   得意先・管轄・区分まで書かないと探せない）。
+            //   取引先・管轄・区分まで書かないと探せない）。
             //   truncate すると、いちばん要る後半が消える。
             <li
               key={i}

@@ -5,7 +5,7 @@
 //   隊員の所属会社 ─ は**一切触らない**。
 //   ShiftMax が正である間は、何度でも取り直せる状態を保つのが狙い。
 //
-// 🔴 2026-10-02：勤務マスターは現場ではなく `duty_codes`（〈得意先×区分〉→ 警備先番号）へ入れる。
+// 🔴 2026-10-02：勤務マスターは現場ではなく `duty_codes`（〈取引先×区分〉→ 警備先番号）へ入れる。
 //   現場は実データから起こした一覧で入れ、**新しい現場だけ足す（既存には触らない）**。
 //   現場コードは DB が振るため、流し直しても番号が付け替わらない。
 //
@@ -34,7 +34,7 @@ export type ImportResult =
       /** 新しく作った管轄・部署 */
       newJurisdictions: string[];
       newDepartments: string[];
-      /** 🔴 コード無しで先に作っていた得意先に、取込でコードを付けた（得意先名。2026-11-16） */
+      /** 🔴 コード無しで先に作っていた取引先に、取込でコードを付けた（取引先名。2026-11-16） */
       linkedCustomers?: string[];
     }
   | { ok: false; message: string };
@@ -321,17 +321,17 @@ export async function importMaster(input: ImportInput): Promise<ImportResult> {
   }
 
   // ─────────────────────────────────────────────────────
-  // 得意先
+  // 取引先
   // ─────────────────────────────────────────────────────
   if (input.kind === "customers") {
     const existing = await codeToId(supabase, "customers", "staff_code");
     if (!existing.ok) return existing;
 
-    // 🔴 コード無しで先に作った得意先へ、コードを付ける（2026-11-16）。
-    //   新しい得意先は管制がこのシステムで先に作り、べんり君で登録されてからコードが振られる。
-    //   コードで突き合わせるだけだと、取り込んだときに**同じ得意先が2件**になる。
+    // 🔴 コード無しで先に作った取引先へ、コードを付ける（2026-11-16）。
+    //   新しい取引先は管制がこのシステムで先に作り、べんり君で登録されてからコードが振られる。
+    //   コードで突き合わせるだけだと、取り込んだときに**同じ取引先が2件**になる。
     //   名前が完全に一致し、コード無しの候補が**1件だけ**のときに限って付ける
-    //   （2件以上は取り違えるので、新しい得意先として入れて人に直してもらう）。
+    //   （2件以上は取り違えるので、新しい取引先として入れて人に直してもらう）。
     const codeless = await supabase.from("customers").select("id, name").is("staff_code", null);
     if (codeless.error) return { ok: false, message: toMessage(codeless.error) };
     const codelessByName = new Map<string, string[]>();
@@ -339,7 +339,7 @@ export async function importMaster(input: ImportInput): Promise<ImportResult> {
       const key = c.name.trim();
       codelessByName.set(key, [...(codelessByName.get(key) ?? []), c.id]);
     }
-    const linkTo = new Map<string, string>(); // staff_code → 既存の得意先 id
+    const linkTo = new Map<string, string>(); // staff_code → 既存の取引先 id
     for (const r of input.rows) {
       if (existing.map.has(r.staff_code)) continue;
       const ids = codelessByName.get(r.name.trim()) ?? [];
@@ -392,21 +392,21 @@ export async function importMaster(input: ImportInput): Promise<ImportResult> {
   // 🔴 **新しい現場だけ足す。既存の現場には触らない。**
   //   現場は取込のあと管制が画面で直していく（住所・略称・資格など）。
   //   一覧を流し直すたびに上書きすると、その手直しが消える。
-  //   突き合わせは〈現場名 × 得意先〉（同じ駅名に別の元請けが入る ─ 10/2 確認）。
+  //   突き合わせは〈現場名 × 取引先〉（同じ駅名に別の元請けが入る ─ 10/2 確認）。
   // ─────────────────────────────────────────────────────
   const customers = await codeToId(supabase, "customers", "staff_code");
   if (!customers.ok) return customers;
 
-  // 🔴 担当コードがあるのに得意先が引けない行があれば、**丸ごと止める**。
-  //   得意先なしで作ってしまうと、あとで得意先を入れて流し直したとき
-  //   〈現場名 × 得意先〉が一致せず、同じ現場がもう1件できる。
+  // 🔴 担当コードがあるのに取引先が引けない行があれば、**丸ごと止める**。
+  //   取引先なしで作ってしまうと、あとで取引先を入れて流し直したとき
+  //   〈現場名 × 取引先〉が一致せず、同じ現場がもう1件できる。
   const unresolved = input.rows.filter(
     (r) => r.customer_staff_code && !customers.map.has(r.customer_staff_code),
   );
   if (unresolved.length > 0) {
     return {
       ok: false,
-      message: `${unresolved.length.toLocaleString()} 件の現場で、担当コードに対応する得意先が見つかりません（例：${unresolved[0].customer_staff_code}）。先に得意先マスターを取り込んでください。`,
+      message: `${unresolved.length.toLocaleString()} 件の現場で、担当コードに対応する取引先が見つかりません（例：${unresolved[0].customer_staff_code}）。先に得意先マスターを取り込んでください。`,
     };
   }
 

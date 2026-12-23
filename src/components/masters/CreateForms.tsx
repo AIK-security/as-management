@@ -1,4 +1,4 @@
-// マスタの新規登録フォーム（2026-09-09）。現場・隊員・得意先の3本。
+// マスタの新規登録フォーム（2026-09-09）。現場・隊員・取引先の3本。
 //
 // 🔴 入れるのは最小限だけ。
 //   詳細画面は「項目を隠さない」方針だが、**作るときは速さが要る**。
@@ -98,7 +98,7 @@ export function SiteCreateForm({
               ))}
             </select>
           </Field>
-          <Field label="得意先" hint="必須">
+          <Field label="取引先" hint="必須">
             <CustomerPicker customers={options.customers} value={customerId} onChange={setCustomerId} />
           </Field>
         </div>
@@ -260,7 +260,7 @@ export function GuardCreateForm({
 }
 
 // ─────────────────────────────────────────────────────────
-// 得意先
+// 取引先
 // ─────────────────────────────────────────────────────────
 
 export function CustomerCreateForm() {
@@ -272,14 +272,14 @@ export function CustomerCreateForm() {
 
   return (
     <div className="flex max-w-3xl flex-col gap-3">
-      <Section title="新しい得意先" hint="請求番号などは作成後の画面で埋めます">
+      <Section title="新しい取引先" hint="請求番号などは作成後の画面で埋めます">
         <p className="mb-2 rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-[12px] leading-snug text-amber-900">
-          得意先は ShiftMax 由来のマスタで、
+          取引先は ShiftMax 由来のマスタで、
           <span className="font-semibold">請求（第2弾）の突き合わせに使います</span>。
           既にあるものを重複して作らないよう、先に一覧で探してください。
         </p>
         <div className="grid grid-cols-2 gap-2">
-          <Field label="顧客名" hint="必須">
+          <Field label="取引先名" hint="必須">
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}

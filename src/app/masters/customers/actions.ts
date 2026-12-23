@@ -1,10 +1,10 @@
-// 得意先マスタの書き込み（2026-09-09）。
+// 取引先マスタの書き込み（2026-09-09）。
 //
 // 🔴 認可は3枚重ね。ここは2枚目の関門。**Server Action は URL である。**
 //   RLS 側は customers が can_edit()（20260908000000）。
 //
 // 🔴 担当コード（staff_code）は**任意**で unique（2026-11-16 に任意へ変更）。
-//   べんり君（ShiftMax）で登録したときに振られるコードなので、新しい得意先は
+//   べんり君（ShiftMax）で登録したときに振られるコードなので、新しい取引先は
 //   稼働が始まるまでコードが無い。空欄は null で入れる（'' は DB の check で弾く）。
 //   重複は**アプリ側で止めて日本語で言う**。
 //   コードが無いあいだは引き渡し（18列）で止まる（src/lib/handoff.ts）。
@@ -33,7 +33,7 @@ function toMessage(error: { code?: string; message: string }): string {
     return "同じ担当コードが既にあります。別の値にしてください。";
   }
   if (error.code === "23503") {
-    return "この得意先の現場が残っているため削除できません。先に現場の得意先を付け替えてください。";
+    return "この取引先の現場が残っているため削除できません。先に現場の取引先を付け替えてください。";
   }
   return `保存できませんでした（${error.message}）`;
 }
@@ -61,7 +61,7 @@ export type CustomerInput = {
 export async function updateCustomer(input: CustomerInput): Promise<ActionResult> {
   await requireRole("control", "admin");
 
-  if (!input.name.trim()) return { ok: false, message: "顧客名を入れてください。" };
+  if (!input.name.trim()) return { ok: false, message: "取引先名を入れてください。" };
 
   const supabase = await createClient();
   const { error } = await supabase
@@ -86,10 +86,10 @@ export async function updateCustomer(input: CustomerInput): Promise<ActionResult
 }
 
 /**
- * 得意先を消す。
+ * 取引先を消す。
  *
  * 🔴 現場（sites.customer_id）から参照されていると DB が拒む（cascade 無し）。
- *   得意先を消して現場が道連れになるほうが、はるかに害が大きい。
+ *   取引先を消して現場が道連れになるほうが、はるかに害が大きい。
  *   → 画面側では先に現場の件数を出し、押す前に分かるようにしてある。
  */
 export async function deleteCustomer(input: { id: string }): Promise<ActionResult> {
@@ -104,9 +104,9 @@ export async function deleteCustomer(input: { id: string }): Promise<ActionResul
 }
 
 // ─────────────────────────────────────────────────────────
-// 得意先を新しく作る（2026-09-09）
+// 取引先を新しく作る（2026-09-09）
 //
-// ⚠️ 2026-09-07 に「配置ボードでは得意先を新規作成しない」と決めている。
+// ⚠️ 2026-09-07 に「配置ボードでは取引先を新規作成しない」と決めている。
 //   理由は ShiftMax 由来のマスタで、請求（第2弾）の突き合わせに使うため
 //   勝手に増やすと合わなくなること。**その判断はここでも生きている。**
 //   ただし配置の途中で勝手に増えるのと、**マスタ画面で意図して足す**のは別。
@@ -124,7 +124,7 @@ export async function createCustomer(input: {
   await requireRole("control", "admin");
 
   const name = input.name.trim();
-  if (!name) return { ok: false, message: "顧客名を入れてください。" };
+  if (!name) return { ok: false, message: "取引先名を入れてください。" };
 
   const supabase = await createClient();
   const { data, error } = await supabase

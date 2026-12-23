@@ -1,4 +1,4 @@
-// 得意先マスタの編集フォーム（2026-09-09）。
+// 取引先マスタの編集フォーム（2026-09-09）。
 //
 // 🔴 現場（S-10）・隊員（S-11）と同じ作法。項目を隠さない／window.confirm は使わない／
 //   削除は件数を出してから。
@@ -99,7 +99,7 @@ export function CustomerEditForm({
               onClick={() => setAsking(true)}
               className="rounded-md border border-rose-300 bg-white px-3 py-1.5 text-[13px] font-medium text-rose-700 transition-all duration-150 ease-in-out hover:bg-rose-50"
             >
-              この得意先を削除
+              この取引先を削除
             </button>
           ) : (
             <div className="flex items-center gap-2 rounded-md border border-rose-300 bg-rose-50 px-3 py-1.5">
@@ -112,13 +112,13 @@ export function CustomerEditForm({
                 ) : refs.sites > 0 ? (
                   <>
                     <span className="font-semibold">
-                      この得意先の現場が {refs.sites} 件あるため削除できません。
+                      この取引先の現場が {refs.sites} 件あるため削除できません。
                     </span>
-                    先に現場の得意先を付け替えてください。
+                    先に現場の取引先を付け替えてください。
                   </>
                 ) : (
                   <>
-                    現場が付いていない得意先です。
+                    現場が付いていない取引先です。
                     <span className="font-semibold">削除すると戻せません。</span>
                   </>
                 )}
@@ -178,7 +178,7 @@ export function CustomerEditForm({
                 className={FIELD + " font-mono"}
               />
             </Field>
-            <Field label="顧客名">
+            <Field label="取引先名">
               <input
                 value={name}
                 onChange={(e) => edit(setName)(e.target.value)}
@@ -192,7 +192,7 @@ export function CustomerEditForm({
                 className={FIELD}
               />
             </Field>
-            <Field label="担当名" hint="得意先はこの名で呼ばれることがある">
+            <Field label="担当名" hint="取引先はこの名で呼ばれることがある">
               <input
                 value={contactName}
                 onChange={(e) => edit(setContactName)(e.target.value)}
@@ -211,7 +211,7 @@ export function CustomerEditForm({
                 className={FIELD + " font-mono"}
               />
             </Field>
-            <Field label="請求名" hint="顧客名と違うことがある">
+            <Field label="請求名" hint="取引先名と違うことがある">
               <input
                 value={billingName}
                 onChange={(e) => edit(setBillingName)(e.target.value)}
@@ -235,7 +235,7 @@ export function CustomerEditForm({
                 ))}
               </select>
             </Field>
-            {/* 🔴 A表の紙（2026-10-08）。神奈川支部の紙は得意先で分けている（管制）。
+            {/* 🔴 A表の紙（2026-10-08）。神奈川支部の紙は取引先で分けている（管制）。
                 管轄とは別 ─ 神奈川の紙に東京の現場も載る。週表の分け方にだけ使う */}
             <Field label="A表の紙" hint="週表を東京本部／神奈川支部に分ける">
               <select

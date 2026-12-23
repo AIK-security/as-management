@@ -88,7 +88,7 @@ export default async function GuardsPage({
         <div className="flex items-center gap-2">
           <Pager action={ACTION} q={query.q} query={query} list={list} />
           {/* 🔴 新規登録の入口（2026-09-09）。これまで一覧に入口が無く、
-              現場は配置ボード経由の仮番号でしか作れず、隊員・得意先は作れなかった。
+              現場は配置ボード経由の仮番号でしか作れず、隊員・取引先は作れなかった。
               権限の出し分けはしない ─ 押した先の requireRole() と RLS で止める。 */}
           <Link href="/masters/guards/new" className="rounded-md bg-indigo-600 px-3 py-1.5 text-[14px] font-semibold text-white shadow-sm transition-all duration-150 ease-in-out hover:bg-indigo-700">
             ＋ 隊員を新規登録

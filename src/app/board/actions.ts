@@ -828,7 +828,7 @@ export async function setShiftCancelled(input: {
 //
 // 🔴 新規現場は「名前と時間」だけで作れる。番号は一切聞かない。
 //   現場コードは DB が振る（AS0001〜）。警備先番号は現場に持たせず、
-//   引き渡し（段3）のときに〈現場の得意先 × 枠の区分〉で duty_codes から引く
+//   引き渡し（段3）のときに〈現場の取引先 × 枠の区分〉で duty_codes から引く
 //   （2026-10-02。それまでは仮番号 TMP- を振っていた）。
 // ─────────────────────────────────────────────────────────
 /** 同じ現場・同じ日・同じ区分で、時刻が違う既存の枠（確認に出す） */
@@ -856,7 +856,7 @@ export type AddShiftResult =
       message: string;
       conflicts?: SameSiteConflict[];
       /**
-       * 🔴 新しい現場として送られたが、同じ得意先に同じ名前の現場が既にあった（2026-12-07）。
+       * 🔴 新しい現場として送られたが、同じ取引先に同じ名前の現場が既にあった（2026-12-07）。
        *   作らずに返す。画面はこの現場を選び直し、もう一度押してもらう。
        */
       sameNameSite?: { id: string; name: string; customerName: string | null };
@@ -867,7 +867,7 @@ export async function addShift(input: {
   siteId?: string;
   /** 新規現場を作る場合の名前 */
   newSiteName?: string;
-  /** 新規現場の得意先。ShiftMax 由来のマスタから選ぶ（ここで新規作成はしない） */
+  /** 新規現場の取引先。ShiftMax 由来のマスタから選ぶ（ここで新規作成はしない） */
   newSiteCustomerId?: string;
   jurisdictionId: string;
   /**
@@ -910,10 +910,10 @@ export async function addShift(input: {
   if (!siteId) {
     const name = (input.newSiteName ?? "").trim();
     if (!name) return { ok: false, message: "現場名を入れてください。" };
-    // 🔴 得意先は必須（2026-10-02）。現場は〈現場名 × 得意先〉で1件
-    if (!input.newSiteCustomerId) return { ok: false, message: "得意先を選んでください。" };
+    // 🔴 取引先は必須（2026-10-02）。現場は〈現場名 × 取引先〉で1件
+    if (!input.newSiteCustomerId) return { ok: false, message: "取引先を選んでください。" };
 
-    // 🔴 同じ得意先に同じ名前の現場があれば作らない（2026-12-07・site-duplicate.ts）。
+    // 🔴 同じ取引先に同じ名前の現場があれば作らない（2026-12-07・site-duplicate.ts）。
     //   候補を選ばずに打った場合と、前回この下の枠の作成で失敗して現場だけが残った場合の両方を止める。
     const { site: same, error: sError } = await findSameNameSite(
       supabase,
@@ -925,18 +925,18 @@ export async function addShift(input: {
       if (same.status !== "active") {
         return {
           ok: false,
-          message: `同じ得意先に「${same.name}」（${same.site_code}）が停止中で登録されています。現場マスタで再開してから選んでください。`,
+          message: `同じ取引先に「${same.name}」（${same.site_code}）が停止中で登録されています。現場マスタで再開してから選んでください。`,
         };
       }
       if (same.jurisdiction_id !== input.jurisdictionId) {
         return {
           ok: false,
-          message: `同じ得意先に「${same.name}」（${same.site_code}）が別の管轄で登録されています。新しくは作りません。`,
+          message: `同じ取引先に「${same.name}」（${same.site_code}）が別の管轄で登録されています。新しくは作りません。`,
         };
       }
       return {
         ok: false,
-        message: `同じ得意先に「${same.name}」が既にあります。この現場を選び直しました。内容を確かめて、もう一度［追加］を押してください。`,
+        message: `同じ取引先に「${same.name}」が既にあります。この現場を選び直しました。内容を確かめて、もう一度［追加］を押してください。`,
         sameNameSite: { id: same.id, name: same.name, customerName: same.customerName },
       };
     }
@@ -1521,11 +1521,11 @@ export async function reviewBoard(input: {
 }
 
 // ─────────────────────────────────────────────────────────
-// 得意先の中の現場の並び順（2026-11-17・赤尾さんの要望②）
+// 取引先の中の現場の並び順（2026-11-17・赤尾さんの要望②）
 //
 // 🔴 渡されるのは「その日の盤面に出ている現場」だけ。並べ替えるのもその現場どうしの間だけで、
 //   出ていない現場の位置は動かさない（その日に居ない現場の順まで決めさせない）。
-//   やり方：得意先の全現場をいまの順（番号順 → 番号無しは現場名順）に並べ、
+//   やり方：取引先の全現場をいまの順（番号順 → 番号無しは現場名順）に並べ、
 //   渡された現場が占めている「席」に、渡された順で座らせ直す。そのうえで全体に 1,2,3… を振る。
 // 🔴 番号が変わる行だけ更新する。RLS（can_edit）に弾かれても update はエラーにならず
 //   0行で終わるため、返ってきた行数で確かめる
@@ -1548,7 +1548,7 @@ export async function reorderSites(input: {
   const all = (data ?? []) as { id: string; name: string; board_order: number | null }[];
   const ids = new Set(all.map((s) => s.id));
   if (wanted.some((id) => !ids.has(id))) {
-    return { ok: false, message: "別の得意先の現場が混じっています。画面を読み込み直してください。" };
+    return { ok: false, message: "別の取引先の現場が混じっています。画面を読み込み直してください。" };
   }
 
   // いまの順

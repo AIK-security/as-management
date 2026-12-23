@@ -407,7 +407,7 @@ export function ContactsTable({
 
 // ─────────────────────────────────────────────────────────
 // 請求情報
-//   🔴 請求名は出すが直させない（管制の得意先マスタと取り込みの列）
+//   🔴 請求名は出すが直させない（管制の取引先マスタと取り込みの列）
 // ─────────────────────────────────────────────────────────
 
 function Info({ label, value }: { label: string; value: string | null }) {
@@ -485,7 +485,7 @@ export function BillingInfo({ customer: c, editable }: { customer: CustomerBilli
         <Field label="備考">
           <input value={v.billingNote} onChange={set("billingNote")} className={FIELD} />
         </Field>
-        <p className="text-[11px] font-medium text-slate-500">請求名は得意先マスタで直します（管制・管理者）。</p>
+        <p className="text-[11px] font-medium text-slate-500">請求名は取引先マスタで直します（管制・管理者）。</p>
         <div className="flex justify-end gap-2">
           <button type="button" className={BTN} onClick={() => setEditing(false)}>
             やめる

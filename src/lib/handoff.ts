@@ -90,7 +90,7 @@ export type HandoffMissing = {
   siteName: string;
   customerName: string | null;
   kindLabel: string;
-  /** 🔴 得意先に担当コードがまだ無い（べんり君で未登録・2026-11-16）。原因が違うので言い分ける */
+  /** 🔴 取引先に担当コードがまだ無い（べんり君で未登録・2026-11-16）。原因が違うので言い分ける */
   noCustomerCode?: boolean;
 };
 
@@ -156,7 +156,7 @@ const KIND_ORDER: Record<WorkKind, number> = {
 /**
  * 勤務マスタ（duty_codes）を引くときの区分の名前。
  * 現着中止は区分「日勤現中／夜勤現中」の枠なので、そのまま引ける
- *   （日勤現中 217件・夜勤現中 211件が得意先ごとに揃っている・data-gap-20260917.md §2-1）。
+ *   （日勤現中 217件・夜勤現中 211件が取引先ごとに揃っている・data-gap-20260917.md §2-1）。
  */
 /** ShiftMax の区分「夜勤」（A／B の無い夜勤）。新システムでは夜A として持っている（dutyFor 参照） */
 const NIGHT_UNSPLIT_LABEL = "夜勤";
@@ -354,8 +354,8 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
   // 管轄が同じものを優先する（今は「応援　東京」1件だけ）
   const support = supports.find((g) => g.jurisdiction_id === jurisdictionId) ?? supports[0] ?? null;
 
-  // ── 警備先番号（〈得意先の担当コード × 区分〉→ 番号）──────────────
-  // 🔴 duty_codes は 1,593行あり、1,000行で切れる。必要な得意先だけに絞ったうえで最後まで読む
+  // ── 警備先番号（〈取引先の担当コード × 区分〉→ 番号）──────────────
+  // 🔴 duty_codes は 1,593行あり、1,000行で切れる。必要な取引先だけに絞ったうえで最後まで読む
   type OffGuard = { staff_code: string | null; guard_no: string | null; name: string; name_kana: string | null };
   const absents = (
     (absentRes.data ?? []) as unknown as {
@@ -433,13 +433,13 @@ export async function getHandoffData(workDate: string, jurisdictionId: string): 
 
   for (const s of shifts) {
     const customer = s.site?.customer ?? null;
-    // 🔴 警備先番号は〈得意先 × 区分〉で引く。人ごとの現着中止があると、同じ枠の中で区分が変わる
-    // 🔴 2026-12-10：夜A の枠は、その得意先に区分「夜勤」（A／B の無い夜勤）があれば「夜勤」で引く。
+    // 🔴 警備先番号は〈取引先 × 区分〉で引く。人ごとの現着中止があると、同じ枠の中で区分が変わる
+    // 🔴 2026-12-10：夜A の枠は、その取引先に区分「夜勤」（A／B の無い夜勤）があれば「夜勤」で引く。
     //   取込では「夜勤 → 夜A」にまとめた（管制の答え 10/8：夜勤は A夜勤と同じ ─ extract-assignments.py）。
     //   ただし ShiftMax の勤務マスターでは番号が別。べんり君9月分との突き合わせで判明：
     //     ・AS（担当コード 107）は 夜勤＝106「夜勤管制」・夜A＝1100931「各所」。9月は 106 が延べ22人・1100931 は0人
     //       → 夜A で引くと、夜勤管制が別の勤務として給与側へ渡っていた
-    //     ・ほかに「夜勤」しか持たない得意先が5件ある（夜A が無い）→ 夜A で引くと赤枠で止まっていた
+    //     ・ほかに「夜勤」しか持たない取引先が5件ある（夜A が無い）→ 夜A で引くと赤枠で止まっていた
     //   「夜勤」と「夜A」の両方を持つのは 107 だけ（2026-12-10・9月のべんり君の勤務マスター）。
     const dutyFor = (kind: WorkKind) => {
       const kindLabel = kindLabelOf({ work_kind: kind });
