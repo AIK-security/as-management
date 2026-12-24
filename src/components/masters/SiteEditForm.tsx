@@ -22,6 +22,7 @@ export function SiteEditForm({
   site,
   options,
   refs,
+  billing,
 }: {
   site: SiteDetail;
   options: {
@@ -30,6 +31,8 @@ export function SiteEditForm({
     departments: { id: string; name: string; jurisdiction_id: string }[];
   };
   refs: SiteRefs;
+  /** いまの請求先・工事件名。見る権限が無ければ null（2026-12-24） */
+  billing: { label: string | null; count: number } | null;
 }) {
   const [name, setName] = useState(site.name);
   const [shortName, setShortName] = useState(site.short_name);
@@ -289,6 +292,22 @@ export function SiteEditForm({
                   onChange={edit(setCustomerId)}
                 />
               </Field>
+              {/* 🔴 取引先を変えると、前の取引先のひも付けは DB が消す（20261224000000）。押す前に知らせる。
+                  見る権限の無い人には有無が分からないので、言い切らない */}
+              {customerId !== (site.customer_id ?? "") && (billing === null || billing.count > 0) && (
+                <p className="col-span-full rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[12px] leading-snug text-amber-800">
+                  {billing === null
+                    ? "保存すると、この現場に工事件名・請求先が付いていれば外れます。"
+                    : "保存すると、この現場に付いている工事件名・請求先（過去の分も）が外れます。"}
+                </p>
+              )}
+              {billing && (
+                <Field label="工事件名・請求先" hint="「請求先」画面で付けます">
+                  <div className="flex min-h-9 items-center text-[13px] text-slate-600">
+                    {billing.label ?? "まだ付いていません"}
+                  </div>
+                </Field>
+              )}
               <Field label="管轄">
                 <select
                   value={jurisdictionId}

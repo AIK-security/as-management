@@ -10,7 +10,7 @@
 // 🔴 開いた取引先は URL（?c=）に持つ。サーバだけで描けて、リンクを渡せば同じ画面が開く。
 import Link from "next/link";
 import { can, requirePermission } from "@/lib/auth";
-import { KANA_OTHER, KANA_ROWS, formatBoardDate, kanaRow } from "@/lib/board-format";
+import { formatBoardDate, groupByKana } from "@/lib/board-format";
 import {
   getRatesPageData,
   type RateAssignmentView,
@@ -195,23 +195,6 @@ export default async function RatesPage({
       </section>
     </div>
   );
-}
-
-/** あかさたなで束ねる。並びは呼ぶ側のフリガナ順のまま。フリガナの無い取引先は「他」で最後 */
-function groupByKana<T extends { customerId: string }>(
-  items: T[],
-  kanaOf: (x: T) => string | null,
-): { label: string; items: T[] }[] {
-  const by = new Map<string, T[]>();
-  for (const x of items) {
-    const k = kanaRow(kanaOf(x));
-    const list = by.get(k) ?? [];
-    list.push(x);
-    by.set(k, list);
-  }
-  return [...KANA_ROWS.map((r) => r.label), KANA_OTHER]
-    .filter((label) => by.has(label))
-    .map((label) => ({ label, items: by.get(label)! }));
 }
 
 function TabLink({ label, count, on, to }: { label: string; count: number; on: boolean; to: string }) {

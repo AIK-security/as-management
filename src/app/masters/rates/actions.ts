@@ -254,6 +254,10 @@ export async function deleteContact(input: { id: string }): Promise<RateActionRe
   await requirePermission("rates_edit");
   const supabase = await createClient();
   const { error, count } = await supabase.from("customer_contacts").delete({ count: "exact" }).eq("id", input.id);
+  // 請求先がこの担当者を指している（2026-12-24）
+  if (error?.code === "23503") {
+    return { ok: false, message: "請求先の担当者になっているため消せません。先に「請求先」で別の担当者に変えてください。" };
+  }
   if (error) return { ok: false, message: siteError(error, "消") };
   if (!count) return { ok: false, message: "消せませんでした（権限が無いか、もう消されています）。" };
   refresh();

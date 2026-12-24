@@ -29,8 +29,11 @@ export function UserPermissions({ id, items }: { id: string; items: Item[] }) {
       if (on) next.add(key);
       else next.delete(key);
       // 直せるのに見られない、を作らない（DB 側でも同じように揃える）
-      if (key === "rates_edit" && on) next.add("rates_view");
-      if (key === "rates_view" && !on) next.delete("rates_edit");
+      if ((key === "rates_edit" || key === "billing_edit") && on) next.add("rates_view");
+      if (key === "rates_view" && !on) {
+        next.delete("rates_edit");
+        next.delete("billing_edit");
+      }
       return [...next];
     });
   }

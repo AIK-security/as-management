@@ -187,6 +187,23 @@ export function kanaRow(kana: string | null | undefined): string {
   return KANA_ROWS.find((r) => code <= r.to)?.label ?? KANA_OTHER;
 }
 
+/** あかさたなで束ねる。並びは呼ぶ側のフリガナ順のまま。フリガナの無い取引先は「他」で最後 */
+export function groupByKana<T>(
+  items: T[],
+  kanaOf: (x: T) => string | null,
+): { label: string; items: T[] }[] {
+  const by = new Map<string, T[]>();
+  for (const x of items) {
+    const k = kanaRow(kanaOf(x));
+    const list = by.get(k) ?? [];
+    list.push(x);
+    by.set(k, list);
+  }
+  return [...KANA_ROWS.map((r) => r.label), KANA_OTHER]
+    .filter((label) => by.has(label))
+    .map((label) => ({ label, items: by.get(label)! }));
+}
+
 /**
  * 現場の並び順（sites.board_order・2026-11-17）の比較。
  * 🔴 null（未設定）は後ろ。同じなら 0 ＝ 安定ソートで呼ぶ側の元の順（時刻順・名前順）を保つ

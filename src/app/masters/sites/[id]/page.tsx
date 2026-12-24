@@ -23,6 +23,7 @@ import {
   getGuardFormOptions,
   listNgPicks,
 } from "@/lib/masters";
+import { getSiteBilling } from "@/lib/billing";
 import { SiteEditForm } from "@/components/masters/SiteEditForm";
 import {
   SiteNgList,
@@ -42,7 +43,7 @@ export default async function SiteDetailPage({
   if (!site) notFound();
 
   // 🔴 直列に待たない。まとめて投げる（配置ボードで往復を8段→2段にしたのと同じ理由）
-  const [options, refs, shifts, quals, ngs, picks, qualOptions] = await Promise.all([
+  const [options, refs, shifts, quals, ngs, picks, qualOptions, billing] = await Promise.all([
     getSiteFormOptions(),
     countSiteRefs(id),
     getSiteShifts(id),
@@ -50,6 +51,7 @@ export default async function SiteDetailPage({
     getSiteNgEntries(id),
     listNgPicks(),
     getGuardFormOptions(),
+    can(profile, "rates_view") ? getSiteBilling(id) : null,
   ]);
   const editable = can(profile, "sites");
 
@@ -83,7 +85,7 @@ export default async function SiteDetailPage({
       <div className="min-h-0 flex-1 overflow-auto">
         {editable ? (
           <div className="flex flex-col gap-3">
-            <SiteEditForm site={site} options={options} refs={refs} />
+            <SiteEditForm site={site} options={options} refs={refs} billing={billing} />
             <SiteShiftList rows={shifts} />
             <div className="grid grid-cols-2 gap-3">
               <SiteQualificationList

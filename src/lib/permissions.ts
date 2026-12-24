@@ -6,7 +6,7 @@
 //
 // サーバとブラウザの両方から読むので "server-only" は付けない（判定そのものは auth.ts と RLS）。
 
-export type Permission = "board" | "sites" | "guards" | "import" | "rates_view" | "rates_edit";
+export type Permission = "board" | "sites" | "guards" | "import" | "rates_view" | "rates_edit" | "billing_edit";
 
 /** 並びは画面に出す順 */
 export const PERMISSIONS: readonly { key: Permission; label: string; short: string }[] = [
@@ -16,6 +16,7 @@ export const PERMISSIONS: readonly { key: Permission; label: string; short: stri
   { key: "import", label: "CSV を取り込む", short: "取込" },
   { key: "rates_view", label: "単価を見る", short: "単価を見る" },
   { key: "rates_edit", label: "単価・請求情報を編集", short: "単価を編集" },
+  { key: "billing_edit", label: "請求先・工事件名を編集", short: "請求先を編集" },
 ];
 
 export function isPermission(v: string): v is Permission {

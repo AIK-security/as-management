@@ -47,6 +47,8 @@ const NAV: { heading: string; items: Item[] }[] = [
       { href: "/masters/customers", label: "取引先", match: "/masters/customers", short: "取引" },
       // 🔴 取引先単価（2026-12-11・西牧さんの依頼）。［単価を見る］を外した人には出さない（2026-12-23）
       { href: "/masters/rates", label: "単価", match: "/masters/rates", short: "単価" },
+      // 🔴 請求先・工事件名（2026-12-24）。見られる範囲は単価と同じ
+      { href: "/masters/billing", label: "請求先", match: "/masters/billing", short: "請求" },
       { href: "/masters/ng", label: "NG", match: "/masters/ng", short: "NG" },
       { href: "/masters/import", label: "取込", match: "/masters/import", short: "取込" },
     ],
@@ -81,7 +83,7 @@ export function AppSidebar({
   const pathname = usePathname();
   const base = canViewRates
     ? NAV
-    : NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.href !== "/masters/rates") }));
+    : NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.href !== "/masters/rates" && i.href !== "/masters/billing") }));
   const nav = isAdmin ? [...base, ADMIN_NAV] : base;
   const isActive = (item: Item) => pathname === item.match || pathname.startsWith(item.match + "/");
 

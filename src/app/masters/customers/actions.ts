@@ -33,6 +33,10 @@ function toMessage(error: { code?: string; message: string }): string {
     return "同じ担当コードが既にあります。別の値にしてください。";
   }
   if (error.code === "23503") {
+    // 請求先・工事件名（2026-12-24）。どちらが残っているかは制約の名前で分かる
+    if (/billing_destinations|work_titles/.test(error.message)) {
+      return "この取引先の請求先・工事件名が残っているため削除できません。先に「請求先」画面で消してください。";
+    }
     return "この取引先の現場が残っているため削除できません。先に現場の取引先を付け替えてください。";
   }
   return `保存できませんでした（${error.message}）`;
