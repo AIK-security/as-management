@@ -105,7 +105,7 @@ export default async function BillingPage({
           )}
         </ul>
         <div className="border-t border-slate-100 px-3 py-1.5 text-xs font-medium text-slate-500">
-          {data.customers.length} 社{!q && !onlyUnlinked && "（現場の無い取引先は検索で出ます）"}
+          {data.customers.length} 社{!q && !onlyUnlinked && "（以前からの現場の無い取引先は検索で出ます）"}
         </div>
       </section>
 

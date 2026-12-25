@@ -13,6 +13,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/fetch-all";
 import { compareByKana, todayInJst } from "@/lib/board-format";
+import { isNewCustomer } from "@/lib/new-customer";
 
 export * from "@/lib/rate-labels";
 import { headlineOf, type RateCard, type RateCardItem } from "@/lib/rate-labels";
@@ -126,7 +127,7 @@ export type UnratedCustomer = {
 
 /**
  * ［単価なし］の見せ方（2026-12-18）
- *   worked＝配置が1件でもある取引先（既定）／all＝配置の無い取引先も／exempt＝「単価不要」にした取引先
+ *   worked＝配置が1件でもある取引先と、新しく登録した取引先（既定・12/25）／all＝配置の無い取引先も／exempt＝「単価不要」にした取引先
  *   🔴 印の付いた取引先は worked・all に出さない（［解除］まで出し直さない・柴山）
  */
 export type UnratedView = "worked" | "all" | "exempt";
@@ -277,12 +278,12 @@ export async function getRatesPageData(params: {
 
   let edit: RatesPageData["edit"] = null;
   if (params.editable) {
-    // 🔴 ［単価なし］は既定で「配置が1件でもある取引先」だけ（12/18 柴山・案A）。
+    // 🔴 ［単価なし］は既定で「配置が1件でもある取引先」と「新しく登録した取引先」（12/18 柴山・案A／12/25 に後者を追加）。
     //   取引先マスタは ShiftMax の全件（約600社・昔の取引先も入る）で、取引終了の印が無いため。
     //   期間で切らない：管制の入力が止まっても一覧が空にならない（6か月で切ると春に取り込み分が全部外れる）
     const [custRes, workRes, exemptRes] = await Promise.all([
-      fetchAll<{ id: string; name: string; name_kana: string | null }>((from, to) =>
-        supabase.from("customers").select("id, name, name_kana").order("id").range(from, to),
+      fetchAll<{ id: string; name: string; name_kana: string | null; created_at: string }>((from, to) =>
+        supabase.from("customers").select("id, name, name_kana, created_at").order("id").range(from, to),
       ),
       fetchAll<{ customer_id: string; last_work_date: string }>((from, to) =>
         supabase.from("customer_last_work").select("customer_id, last_work_date").order("customer_id").range(from, to),
@@ -310,7 +311,8 @@ export async function getRatesPageData(params: {
       }));
     const notExempt = pool.filter((c) => !exemptions.has(c.customerId));
     const exempted = pool.filter((c) => exemptions.has(c.customerId));
-    const worked = notExempt.filter((c) => c.lastWorkDate);
+    const fresh = new Set(custRes.data.filter((c) => isNewCustomer(c.created_at)).map((c) => c.id));
+    const worked = notExempt.filter((c) => c.lastWorkDate || fresh.has(c.customerId));
     const view = params.unratedView ?? "worked";
     const unrated = view === "all" ? notExempt : view === "exempt" ? exempted : worked;
     edit = {

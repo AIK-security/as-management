@@ -10,6 +10,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/fetch-all";
 import { compareByKana, todayInJst } from "@/lib/board-format";
+import { isNewCustomer } from "@/lib/new-customer";
 
 type DestinationRaw = {
   id: string;
@@ -118,8 +119,8 @@ export async function getBillingPageData(params: {
   const today = todayInJst();
 
   const [custRes, siteRes, spanRes, destRes, titleRes, linkRes] = await Promise.all([
-    fetchAll<{ id: string; name: string; name_kana: string | null }>((from, to) =>
-      supabase.from("customers").select("id, name, name_kana").order("id").range(from, to),
+    fetchAll<{ id: string; name: string; name_kana: string | null; created_at: string }>((from, to) =>
+      supabase.from("customers").select("id, name, name_kana, created_at").order("id").range(from, to),
     ),
     fetchAll<SiteRaw>((from, to) =>
       supabase.from("sites").select("id, name, customer_id, status").order("id").range(from, to),
@@ -170,7 +171,7 @@ export async function getBillingPageData(params: {
   const isUnlinked = (s: SiteRaw) => !linkedSiteIds.has(s.id) && (span.has(s.id) || s.status === "active");
 
   // ── 左の一覧 ─────────────────────────────────────────
-  // 🔴 ふだんは「配置か、動いている現場がある」か「請求先・工事件名がある」取引先だけ。取引先マスタは昔の会社も入って約600社ある。
+  // 🔴 ふだんは「配置か、動いている現場がある」か「請求先・工事件名がある」取引先と、新しく登録した取引先だけ。取引先マスタは昔の会社も入って約600社ある。
   //   検索したときは全部から探す
   const q = params.q.trim();
   const customers: BillingCustomerSummary[] = [];
@@ -192,7 +193,13 @@ export async function getBillingPageData(params: {
         ),
       ];
       if (!nameHit && matched.length === 0) continue;
-    } else if (dests.length === 0 && titles.length === 0 && unlinked === 0 && !sites.some((s) => span.has(s.id))) {
+    } else if (
+      dests.length === 0 &&
+      titles.length === 0 &&
+      unlinked === 0 &&
+      !sites.some((s) => span.has(s.id)) &&
+      !isNewCustomer(c.created_at)
+    ) {
       continue;
     }
     customers.push({

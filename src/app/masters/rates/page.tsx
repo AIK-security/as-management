@@ -122,13 +122,13 @@ export default async function RatesPage({
         ) : (
           <div className="border-b border-slate-100 px-3 py-1.5 text-xs font-medium leading-snug text-slate-500">
             <p>
-              {view === "worked" && "単価がまだ1件も無い取引先のうち、配置があるもの。"}
+              {view === "worked" && "単価がまだ1件も無い取引先のうち、配置があるものと、新しく登録したもの。"}
               {view === "all" && "単価がまだ1件も無い取引先（配置の無い取引先も含む）。"}
               {view === "exempt" && "単価不要にした取引先。開いて［解除］で一覧に戻せます。"}
               {view !== "exempt" && "押すと右に開き、［単価を変える］で付けられます。"}
             </p>
             <div className="mt-1 flex flex-col items-start gap-0.5">
-              {view !== "worked" && <ViewLink to={href(q, openId ?? undefined, "none", "worked")} label="配置のある取引先に戻る" />}
+              {view !== "worked" && <ViewLink to={href(q, openId ?? undefined, "none", "worked")} label="元の一覧に戻る" />}
               {view === "worked" && data.edit!.unratedHidden > 0 && (
                 <ViewLink
                   to={href(q, openId ?? undefined, "none", "all")}
