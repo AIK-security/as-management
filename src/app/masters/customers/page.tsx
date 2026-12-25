@@ -101,7 +101,8 @@ export default async function CustomersPage({
           list.rows.map((c) => (
             <Row key={c.id} href={`/masters/customers/${c.id}`}>
               <Td className="font-mono tabular-nums text-slate-500">
-                {c.staff_code ?? <span className="font-sans text-amber-600">未登録</span>}
+                {/* 🔴 「未登録」と書かない。取引先そのものが未登録だと読まれた（2026-12-25） */}
+                {c.staff_code ?? "—"}
               </Td>
               <Td className="font-semibold text-slate-900">
                 <Ellipsis value={c.name} width="max-w-[220px]" />
