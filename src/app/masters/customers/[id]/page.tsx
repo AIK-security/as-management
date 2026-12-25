@@ -11,7 +11,9 @@ import {
   getCustomerFormOptions,
   getCustomerSites,
 } from "@/lib/masters";
+import { getRatesPageData } from "@/lib/rates";
 import { CustomerEditForm } from "@/components/masters/CustomerEditForm";
+import { CustomerRatePanel } from "@/components/masters/CustomerRatePanel";
 import { CustomerSiteList } from "@/components/masters/RelatedLists";
 
 export default async function CustomerDetailPage({
@@ -25,10 +27,13 @@ export default async function CustomerDetailPage({
   const customer = await getCustomer(id);
   if (!customer) notFound();
 
-  const [options, refs, sites] = await Promise.all([
+  const [options, refs, sites, rates] = await Promise.all([
     getCustomerFormOptions(),
     countCustomerRefs(id),
     getCustomerSites(id),
+    can(profile, "rates_view")
+      ? getRatesPageData({ q: "", customerId: id, editable: can(profile, "rates_edit"), openFirst: false })
+      : null,
   ]);
   const editable = can(profile, "sites");
 
@@ -66,6 +71,7 @@ export default async function CustomerDetailPage({
               閲覧のみの権限です。変えたいときは管理者に伝えてください。
             </p>
           )}
+          {rates && <CustomerRatePanel customerId={id} data={rates} />}
           <CustomerSiteList rows={sites} />
         </div>
       </div>
