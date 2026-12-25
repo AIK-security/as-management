@@ -30,7 +30,6 @@ export function masterHref(action: string, query: QueryLike, patch: Partial<Mast
   if (v.j) sp.set("j", v.j);
   if (v.st) sp.set("st", v.st);
   if (v.co) sp.set("co", v.co);
-  if (v.kana) sp.set("kana", v.kana);
   if (v.sort) sp.set("sort", v.sort);
   if (v.sort && v.dir === "desc") sp.set("dir", "desc");
   if (v.page && v.page > 1) sp.set("page", String(v.page));
@@ -40,7 +39,7 @@ export function masterHref(action: string, query: QueryLike, patch: Partial<Mast
 
 /** 絞り込みのプルダウン1つぶん */
 export type FilterDef = {
-  name: "j" | "st" | "co" | "kana";
+  name: "j" | "st" | "co";
   label: string;
   options: { value: string; label: string }[];
 };
