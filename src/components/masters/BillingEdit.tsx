@@ -15,12 +15,15 @@ import {
 } from "@/app/masters/billing/actions";
 import { callAction } from "@/lib/action-call";
 import { FIELD, Field, Notice } from "@/components/masters/FormBits";
-import type { BillingCustomerDetail, BillingDestinationView, BillingTarget, UnlinkedSite } from "@/lib/billing";
+import type { BillingCustomerDetail, BillingDestinationView, PickableSite, WorkTitleView } from "@/lib/billing";
 
 const BTN =
   "whitespace-nowrap rounded-md border border-slate-300 bg-white px-2 py-1 text-[12px] font-medium text-slate-600 transition-all duration-150 ease-in-out hover:bg-slate-100 disabled:opacity-50";
 const PRIMARY =
   "h-9 whitespace-nowrap rounded-md bg-indigo-600 px-4 text-sm font-semibold text-white transition-all duration-150 ease-in-out hover:bg-indigo-700 disabled:opacity-50";
+/** 会社名の下に縦に並べる追加ボタン */
+const ADD =
+  "h-10 w-56 rounded-md border border-indigo-300 bg-white px-4 text-left text-[15px] font-semibold text-indigo-700 shadow-sm transition-all duration-150 ease-in-out hover:bg-indigo-50";
 const BOX = "flex w-full flex-col gap-2 rounded-md border border-indigo-200 bg-indigo-50/40 p-2.5";
 
 /** 保存中・エラーの扱いを1か所に */
@@ -38,8 +41,16 @@ function useRun() {
   return { pending, error, setError, run };
 }
 
-/** 押すと確認に変わる小さなボタン（消す・外す） */
-function ConfirmButton({ label, action }: { label: string; action: () => Promise<BillingActionResult> }) {
+/** 押すと「〜しますか？ はい／いいえ」に変わる小さなボタン（消す・外す） */
+function ConfirmButton({
+  label,
+  question,
+  action,
+}: {
+  label: string;
+  question: string;
+  action: () => Promise<BillingActionResult>;
+}) {
   const [asking, setAsking] = useState(false);
   const { pending, error, setError, run } = useRun();
 
@@ -55,14 +66,17 @@ function ConfirmButton({ label, action }: { label: string; action: () => Promise
       {error ? (
         <span className="text-[12px] font-medium text-rose-700">{error}</span>
       ) : (
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => run(action)}
-          className="rounded-md bg-rose-600 px-2 py-1 text-[12px] font-medium text-white transition-all duration-150 ease-in-out hover:bg-rose-700 disabled:opacity-50"
-        >
-          {pending ? "…" : `${label}（戻せません）`}
-        </button>
+        <>
+          <span className="text-[12px] font-medium text-slate-700">{question}</span>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => run(action)}
+            className="rounded-md bg-rose-600 px-2.5 py-1 text-[12px] font-medium text-white transition-all duration-150 ease-in-out hover:bg-rose-700 disabled:opacity-50"
+          >
+            {pending ? "…" : "はい"}
+          </button>
+        </>
       )}
       <button
         type="button"
@@ -73,18 +87,20 @@ function ConfirmButton({ label, action }: { label: string; action: () => Promise
           setError(null);
         }}
       >
-        {error ? "閉じる" : "やめる"}
+        {error ? "閉じる" : "いいえ"}
       </button>
     </span>
   );
 }
 
 export function BillingDeleteButton({ kind, id }: { kind: "destination" | "title"; id: string }) {
-  return <ConfirmButton label="消す" action={() => deleteBillingItem({ kind, id })} />;
-}
-
-export function LinkRemoveButton({ id }: { id: string }) {
-  return <ConfirmButton label="外す" action={() => unlinkSite({ id })} />;
+  return (
+    <ConfirmButton
+      label="消す"
+      question={`この${kind === "destination" ? "請求先" : "工事件名"}を消しますか？（戻せません）`}
+      action={() => deleteBillingItem({ kind, id })}
+    />
+  );
 }
 
 // ─────────────────────────────────────────────────────────
@@ -104,8 +120,8 @@ export function DestinationForm({
   const [open, setOpen] = useState(false);
   if (!open) {
     return (
-      <button type="button" className={BTN} onClick={() => setOpen(true)}>
-        {dest ? "直す" : "請求先を追加"}
+      <button type="button" className={dest ? BTN : ADD} onClick={() => setOpen(true)}>
+        {dest ? "編集" : "＋ 請求先を追加"}
       </button>
     );
   }
@@ -140,12 +156,14 @@ function DestinationFields({
     note: dest?.note ?? "",
     active: dest ? dest.status === "active" : true,
   });
+  // null ＝登録済みから選ぶ。［＋ 担当者を追加］を押したときだけ入力欄を出す
+  const [newContact, setNewContact] = useState<{ name: string; department: string; tel: string } | null>(null);
   const { pending, error, run } = useRun();
   const set = (patch: Partial<typeof v>) => setV((prev) => ({ ...prev, ...patch }));
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (await run(() => saveDestination({ id: dest?.id ?? null, customerId: customer.id, ...v }))) onClose();
+    if (await run(() => saveDestination({ id: dest?.id ?? null, customerId: customer.id, ...v, newContact }))) onClose();
   }
 
   const same = (s: string | null) => `取引先と同じ${s ? `（${s}）` : ""}`;
@@ -154,21 +172,63 @@ function DestinationFields({
     <form onSubmit={submit} className={BOX}>
       {error && <Notice kind="error">{error}</Notice>}
       <div className="grid grid-cols-2 gap-2">
-        <Field label="作業所名" hint="担当者だけでもよい">
+        <Field label="作業所名">
           <input value={v.officeName} onChange={(e) => set({ officeName: e.target.value })} className={FIELD} />
         </Field>
-        <Field label="担当者" hint="替わったらここで選び直す。一覧に無い人は「単価」画面の担当者で追加">
-          <select value={v.contactId} onChange={(e) => set({ contactId: e.target.value })} className={FIELD}>
-            <option value="">（なし）</option>
-            {contacts.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-                {c.department ? `（${c.department}）` : ""}
-              </option>
-            ))}
-          </select>
-        </Field>
+        <div className="flex items-end gap-2">
+          <div className="min-w-0 flex-1">
+            <Field label="担当者" hint="単価マスタに登録された担当者を参照。ここから追加可能です">
+              <select
+                value={newContact ? "" : v.contactId}
+                disabled={!!newContact}
+                onChange={(e) => set({ contactId: e.target.value })}
+                className={`${FIELD} disabled:bg-slate-100 disabled:text-slate-400`}
+              >
+                <option value="">{newContact ? "（下で追加する人）" : "（なし）"}</option>
+                {contacts.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <button
+            type="button"
+            className={`${BTN} h-9`}
+            onClick={() => setNewContact(newContact ? null : { name: "", department: "", tel: "" })}
+          >
+            {newContact ? "追加をやめる" : "＋ 担当者を追加"}
+          </button>
+        </div>
       </div>
+      {newContact && (
+        <div className="grid grid-cols-3 gap-2 rounded-md border border-slate-200 bg-white p-2">
+          <Field label="追加する担当者の氏名">
+            <input
+              required
+              autoFocus
+              value={newContact.name}
+              onChange={(e) => setNewContact({ ...newContact, name: e.target.value })}
+              className={FIELD}
+            />
+          </Field>
+          <Field label="部署" hint="任意">
+            <input
+              value={newContact.department}
+              onChange={(e) => setNewContact({ ...newContact, department: e.target.value })}
+              className={FIELD}
+            />
+          </Field>
+          <Field label="電話番号" hint="任意">
+            <input
+              value={newContact.tel}
+              onChange={(e) => setNewContact({ ...newContact, tel: e.target.value })}
+              className={FIELD}
+            />
+          </Field>
+        </div>
+      )}
       <Field label="送付先の住所">
         <input value={v.address} onChange={(e) => set({ address: e.target.value })} className={FIELD} />
       </Field>
@@ -259,7 +319,7 @@ function FormFoot({
             onChange={(e) => setActive(!e.target.checked)}
             className="accent-indigo-600"
           />
-          停止（付ける先に出さない。過去の分は残る）
+          停止（もう使わない。登録は残る）
         </label>
       )}
       <button type="button" className={`${BTN} ml-auto`} onClick={onClose}>
@@ -282,18 +342,19 @@ export function WorkTitleForm({
   customerId,
   destinations,
   title,
-  defaultDestinationId = "",
+  sites = [],
 }: {
   customerId: string;
   destinations: DestOption[];
-  title?: { id: string; name: string; note: string | null; destination_id: string | null; status: string };
-  defaultDestinationId?: string;
+  title?: WorkTitleView;
+  /** ［現場名から選ぶ］の元。追加のときだけ使う */
+  sites?: PickableSite[];
 }) {
   const [open, setOpen] = useState(false);
   if (!open) {
     return (
-      <button type="button" className={BTN} onClick={() => setOpen(true)}>
-        {title ? "直す" : "工事件名を追加"}
+      <button type="button" className={title ? BTN : ADD} onClick={() => setOpen(true)}>
+        {title ? "編集" : "＋ 工事件名を追加"}
       </button>
     );
   }
@@ -302,7 +363,7 @@ export function WorkTitleForm({
       customerId={customerId}
       destinations={destinations}
       title={title}
-      defaultDestinationId={defaultDestinationId}
+      sites={sites}
       onClose={() => setOpen(false)}
     />
   );
@@ -312,25 +373,28 @@ function WorkTitleFields({
   customerId,
   destinations,
   title,
-  defaultDestinationId,
+  sites,
   onClose,
 }: {
   customerId: string;
   destinations: DestOption[];
-  title?: { id: string; name: string; note: string | null; destination_id: string | null; status: string };
-  defaultDestinationId: string;
+  title?: WorkTitleView;
+  sites: PickableSite[];
   onClose: () => void;
 }) {
   const [name, setName] = useState(title?.name ?? "");
-  const [destinationId, setDestinationId] = useState(title ? (title.destination_id ?? "") : defaultDestinationId);
+  const [destinationId, setDestinationId] = useState(title?.destination_id ?? "");
   const [note, setNote] = useState(title?.note ?? "");
   const [active, setActive] = useState(title ? title.status === "active" : true);
+  const [siteId, setSiteId] = useState("");
+  const unlinked = title ? [] : sites.filter((s) => s.titles.length === 0);
+  const picked = unlinked.find((s) => s.siteId === siteId);
   const { pending, error, run } = useRun();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const ok = await run(() =>
-      saveWorkTitle({ id: title?.id ?? null, customerId, destinationId, name, note, active }),
+      saveWorkTitle({ id: title?.id ?? null, customerId, destinationId, name, note, active, siteId: picked?.siteId ?? null }),
     );
     if (ok) onClose();
   }
@@ -338,13 +402,33 @@ function WorkTitleFields({
   return (
     <form onSubmit={submit} className={BOX}>
       {error && <Notice kind="error">{error}</Notice>}
-      <div className="grid grid-cols-[2fr_1fr_1fr] gap-2">
+      <div className={`grid gap-2 ${unlinked.length > 0 ? "grid-cols-[2fr_1fr_1fr_1fr]" : "grid-cols-[2fr_1fr_1fr]"}`}>
         <Field label="工事件名" hint="請求書に載る名前">
           <input required value={name} onChange={(e) => setName(e.target.value)} className={FIELD} />
         </Field>
-        <Field label="請求先" hint={title ? "変えると過去の分も移る" : undefined}>
+        {unlinked.length > 0 && (
+          <Field label="現場名から選ぶ" hint="任意">
+            <select
+              value={siteId}
+              onChange={(e) => {
+                setSiteId(e.target.value);
+                const s = unlinked.find((x) => x.siteId === e.target.value);
+                if (s) setName(s.name);
+              }}
+              className={FIELD}
+            >
+              <option value="">（選ばない）</option>
+              {unlinked.map((s) => (
+                <option key={s.siteId} value={s.siteId}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <Field label="請求先">
           <select value={destinationId} onChange={(e) => setDestinationId(e.target.value)} className={FIELD}>
-            <option value="">分けない（取引先へ直接）</option>
+            <option value="">請求先なし（取引先へ直接）</option>
             {destinations.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.label}
@@ -356,159 +440,195 @@ function WorkTitleFields({
           <input value={note} onChange={(e) => setNote(e.target.value)} className={FIELD} />
         </Field>
       </div>
+      {picked && (
+        <p className="text-[12px] font-medium text-indigo-700">
+          追加と同時に、現場「{picked.name}」をこの工事件名に紐づけます。
+        </p>
+      )}
       <FormFoot isEdit={!!title} active={active} setActive={setActive} pending={pending} onClose={onClose} />
     </form>
   );
 }
 
 // ─────────────────────────────────────────────────────────
-// 現場のひも付け
+// 工事件名の行と、現場の紐づけ
 // ─────────────────────────────────────────────────────────
 
-/** まだ付いていない現場。複数選んでまとめて付ける */
-export function UnlinkedSites({
+/** 工事件名の1行。ふだんは閉じ、名前を押すと紐づいている現場が縦に並ぶ（2026-12-25 柴山） */
+export function TitleRow({
   customerId,
+  title,
+  destinations,
   sites,
-  targets,
+  editable,
 }: {
   customerId: string;
-  sites: UnlinkedSite[];
-  targets: BillingTarget[];
+  title: WorkTitleView;
+  destinations: DestOption[];
+  sites: PickableSite[];
+  editable: boolean;
 }) {
-  const [picked, setPicked] = useState<string[]>([]);
-  const [target, setTarget] = useState("");
-  const [from, setFrom] = useState("");
-  const { pending, error, run } = useRun();
-
-  // 付け終わった現場は一覧から消える。消えたものを選んだままにしない
-  const chosen = picked.filter((id) => sites.some((s) => s.siteId === id));
-  const all = chosen.length === sites.length;
-
-  async function submit(to: string) {
-    const ok = await run(() => linkSites({ customerId, siteIds: chosen, target: to, effectiveFrom: from }));
-    if (ok) {
-      setPicked([]);
-      setFrom("");
-    }
-  }
+  const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const stopped = title.status === "inactive";
 
   return (
-    <div className="flex flex-col gap-2">
-      <label className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
-        <input
-          type="checkbox"
-          checked={all}
-          onChange={() => setPicked(all ? [] : sites.map((s) => s.siteId))}
-          className="accent-indigo-600"
+    <div className="border-t border-slate-100 py-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen((x) => !x)}
+          aria-expanded={open}
+          className={`mr-auto flex min-w-0 items-baseline gap-2 rounded px-1 py-0.5 text-left transition-all duration-150 ease-in-out hover:bg-slate-50 ${stopped ? "opacity-60" : ""}`}
+        >
+          <span
+            className={`inline-block w-3 text-[11px] text-slate-400 transition-transform duration-150 ${open ? "rotate-90" : ""}`}
+          >
+            ▶
+          </span>
+          <span className="text-[14px] font-semibold text-slate-900">{title.name}</span>
+          {stopped && <span className="text-xs font-medium text-slate-500">停止中</span>}
+          <span className="shrink-0 text-[12px] font-medium tabular-nums text-slate-500">
+            現場 {title.sites.length}件
+          </span>
+          {title.note && <span className="text-[12px] text-slate-500">{title.note}</span>}
+        </button>
+        {editable && (
+          <>
+            {!stopped && (
+              <button type="button" className={BTN} aria-expanded={adding} onClick={() => setAdding((x) => !x)}>
+                現場を追加
+              </button>
+            )}
+            <WorkTitleForm customerId={customerId} destinations={destinations} title={title} />
+            <BillingDeleteButton kind="title" id={title.id} />
+          </>
+        )}
+      </div>
+
+      {adding && !stopped && (
+        <AddSites
+          customerId={customerId}
+          workTitleId={title.id}
+          sites={sites}
+          onClose={() => setAdding(false)}
+          onAdded={() => {
+            setAdding(false);
+            setOpen(true);
+          }}
         />
-        全部選ぶ
-      </label>
-      <ul className="grid max-h-80 grid-cols-2 gap-x-4 overflow-y-auto rounded-md border border-slate-200">
-        {sites.map((s) => (
-          <li key={s.siteId}>
-            <label className="flex cursor-pointer items-baseline gap-2 border-b border-slate-100 px-2 py-1.5 text-[13px] text-slate-900 transition-all duration-150 ease-in-out hover:bg-slate-50">
-              <input
-                type="checkbox"
-                checked={chosen.includes(s.siteId)}
-                onChange={(e) =>
-                  setPicked(e.target.checked ? [...chosen, s.siteId] : chosen.filter((id) => id !== s.siteId))
-                }
-                className="accent-indigo-600"
-              />
-              <span className="min-w-0 flex-1">
+      )}
+
+      {open && (
+        <ul className="ml-6 mt-1">
+          {title.sites.map((s) => (
+            <li
+              key={s.linkId}
+              className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-1 py-1 text-[13px] text-slate-700 transition-all duration-150 ease-in-out hover:bg-slate-50"
+            >
+              <span className="mr-auto">
                 {s.name}
                 {s.inactive && <span className="ml-1 text-xs text-slate-400">（停止中）</span>}
+                {s.otherTitles.length > 0 && (
+                  <span className="ml-2 text-[11px] text-slate-500">ほかに「{s.otherTitles.join("」「")}」</span>
+                )}
               </span>
-              <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
-                {s.lastWorkDate ? `最終 ${s.lastWorkDate.replaceAll("-", "/")}` : "配置なし"}
-              </span>
-            </label>
-          </li>
-        ))}
-      </ul>
-      {error && <Notice kind="error">{error}</Notice>}
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-60 flex-1">
-          <Field label="付ける先" hint={targets.length === 0 ? "先に請求先か工事件名を追加してください" : undefined}>
-            <select value={target} onChange={(e) => setTarget(e.target.value)} className={FIELD}>
-              <option value="">選んでください</option>
-              {targets.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
-        <Field label="この稼働日の分から" hint="空なら最初の配置日から">
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={FIELD} />
-        </Field>
-        <button
-          type="button"
-          className={PRIMARY}
-          disabled={pending || chosen.length === 0 || !target}
-          onClick={() => submit(target)}
-        >
-          {pending ? "保存中…" : `${chosen.length} 現場に付ける`}
-        </button>
-        <button
-          type="button"
-          className={`${BTN} h-9`}
-          disabled={pending || chosen.length === 0}
-          onClick={() => submit("none")}
-        >
-          工事件名は不要
-        </button>
-      </div>
+              {editable && (
+                <ConfirmButton
+                  label="外す"
+                  question="この工事件名から解除しますか？"
+                  action={() => unlinkSite({ linkId: s.linkId })}
+                />
+              )}
+            </li>
+          ))}
+          {title.sites.length === 0 && (
+            <li className="px-1 py-1 text-[12px] text-slate-500">紐づいている現場はまだありません。</li>
+          )}
+        </ul>
+      )}
     </div>
   );
 }
 
-/** 付いている現場の付け先を、日付から変える */
-export function SiteRelinkForm({
+/** ［現場を追加］。まだ紐づいていない現場を上に、ほかの工事件名に紐づいている現場を下に出す */
+function AddSites({
   customerId,
-  siteId,
-  targets,
-  today,
+  workTitleId,
+  sites,
+  onClose,
+  onAdded,
 }: {
   customerId: string;
-  siteId: string;
-  targets: BillingTarget[];
-  today: string;
+  workTitleId: string;
+  sites: PickableSite[];
+  onClose: () => void;
+  onAdded: () => void;
 }) {
-  const [target, setTarget] = useState("");
-  const [from, setFrom] = useState(today);
+  const [picked, setPicked] = useState<string[]>([]);
   const { pending, error, run } = useRun();
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (await run(() => linkSites({ customerId, siteIds: [siteId], target, effectiveFrom: from }))) setTarget("");
+  const candidates = sites.filter((s) => !s.titles.some((t) => t.id === workTitleId));
+  const chosen = picked.filter((id) => candidates.some((s) => s.siteId === id));
+  const groups = [
+    { label: "まだ紐づいていない現場", rows: candidates.filter((s) => s.titles.length === 0) },
+    { label: "ほかの工事件名に紐づいている現場", rows: candidates.filter((s) => s.titles.length > 0) },
+  ].filter((g) => g.rows.length > 0);
+
+  async function submit() {
+    if (await run(() => linkSites({ customerId, siteIds: chosen, workTitleId }))) onAdded();
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-60 flex-1">
-          <Field label="付ける先を変える">
-            <select required value={target} onChange={(e) => setTarget(e.target.value)} className={FIELD}>
-              <option value="">選んでください</option>
-              {targets.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
+    <div className={`${BOX} mt-1.5`}>
+      {groups.length === 0 && <p className="text-[13px] text-slate-600">追加できる現場はありません。</p>}
+      {groups.length > 0 && (
+        <div className="max-h-80 overflow-y-auto rounded-md border border-slate-200 bg-white">
+          {groups.map((g) => (
+            <div key={g.label}>
+              <p className="border-b border-slate-100 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-500">
+                {g.label}（{g.rows.length}）
+              </p>
+              {g.rows.map((s) => (
+                <label
+                  key={s.siteId}
+                  className="flex cursor-pointer items-baseline gap-2 border-b border-slate-100 px-2 py-1.5 text-[13px] text-slate-900 transition-all duration-150 ease-in-out hover:bg-slate-50"
+                >
+                  <input
+                    type="checkbox"
+                    checked={chosen.includes(s.siteId)}
+                    onChange={(e) =>
+                      setPicked(e.target.checked ? [...chosen, s.siteId] : chosen.filter((id) => id !== s.siteId))
+                    }
+                    className="accent-indigo-600"
+                  />
+                  <span className="min-w-0 flex-1">
+                    {s.name}
+                    {s.inactive && <span className="ml-1 text-xs text-slate-400">（停止中）</span>}
+                    {s.titles.length > 0 && (
+                      <span className="ml-2 text-[11px] text-slate-500">
+                        「{s.titles.map((t) => t.label).join("」「")}」に紐づき済み
+                      </span>
+                    )}
+                  </span>
+                  <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
+                    {s.lastWorkDate ? `最終配置 ${s.lastWorkDate.replaceAll("-", "/")}` : "配置なし"}
+                  </span>
+                </label>
               ))}
-              <option value="none">工事件名は不要（取引先へ直接）</option>
-            </select>
-          </Field>
+            </div>
+          ))}
         </div>
-        <Field label="この稼働日の分から">
-          <input type="date" required value={from} onChange={(e) => setFrom(e.target.value)} className={FIELD} />
-        </Field>
-        <button type="submit" disabled={pending} className={PRIMARY}>
-          {pending ? "保存中…" : "変える"}
+      )}
+      {error && <Notice kind="error">{error}</Notice>}
+      <div className="flex justify-end gap-2">
+        <button type="button" className={BTN} onClick={onClose}>
+          やめる
+        </button>
+        <button type="button" className={PRIMARY} disabled={pending || chosen.length === 0} onClick={submit}>
+          {pending ? "保存中…" : chosen.length === 0 ? "現場を選んでください" : `${chosen.length} 現場を追加`}
         </button>
       </div>
-      {error && <Notice kind="error">{error}</Notice>}
-    </form>
+    </div>
   );
 }

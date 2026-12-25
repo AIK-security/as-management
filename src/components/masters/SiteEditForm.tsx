@@ -297,14 +297,14 @@ export function SiteEditForm({
               {customerId !== (site.customer_id ?? "") && (billing === null || billing.count > 0) && (
                 <p className="col-span-full rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[12px] leading-snug text-amber-800">
                   {billing === null
-                    ? "保存すると、この現場に工事件名・請求先が付いていれば外れます。"
-                    : "保存すると、この現場に付いている工事件名・請求先（過去の分も）が外れます。"}
+                    ? "保存すると、この現場に工事件名が紐づいていれば外れます。"
+                    : "保存すると、この現場に紐づいている工事件名が全部外れます。"}
                 </p>
               )}
               {billing && (
-                <Field label="工事件名・請求先" hint="「請求先」画面で付けます">
+                <Field label="工事件名" hint="「請求先」画面で紐づけます">
                   <div className="flex min-h-9 items-center text-[13px] text-slate-600">
-                    {billing.label ?? "まだ付いていません"}
+                    {billing.label ?? "まだ紐づいていません"}
                   </div>
                 </Field>
               )}

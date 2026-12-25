@@ -5,22 +5,9 @@
 // 🔴 開いた取引先は URL（?c=）に持つ。
 import Link from "next/link";
 import { can, requirePermission } from "@/lib/auth";
-import { formatBoardDate, groupByKana } from "@/lib/board-format";
-import {
-  getBillingPageData,
-  type BillingCustomerDetail,
-  type BillingDestinationView,
-  type LinkedSite,
-  type WorkTitleView,
-} from "@/lib/billing";
-import {
-  BillingDeleteButton,
-  DestinationForm,
-  LinkRemoveButton,
-  SiteRelinkForm,
-  UnlinkedSites,
-  WorkTitleForm,
-} from "@/components/masters/BillingEdit";
+import { groupByKana } from "@/lib/board-format";
+import { getBillingPageData, type BillingCustomerDetail, type BillingDestinationView } from "@/lib/billing";
+import { BillingDeleteButton, DestinationForm, TitleRow, WorkTitleForm } from "@/components/masters/BillingEdit";
 import { KanaGroup } from "@/components/masters/KanaGroup";
 import { FIELD } from "@/components/masters/FormBits";
 
@@ -34,9 +21,6 @@ function href(q: string, c: string | undefined, onlyUnlinked: boolean) {
   const s = p.toString();
   return s ? `${ACTION}?${s}` : ACTION;
 }
-
-/** 現場の行に渡すもの。editable が false なら見るだけ */
-type Ctx = { d: BillingCustomerDetail; today: string; editable: boolean };
 
 export default async function BillingPage({
   searchParams,
@@ -66,7 +50,7 @@ export default async function BillingPage({
         </div>
         <div className="flex items-baseline justify-between border-b border-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-500">
           <span>取引先</span>
-          <span>まだ付いていない現場</span>
+          <span>紐づいていない現場</span>
         </div>
         <ul className="min-h-0 flex-1 overflow-y-auto">
           {groups.map((g) => (
@@ -115,13 +99,13 @@ export default async function BillingPage({
               {q
                 ? `「${q}」に当たるものはありません。`
                 : onlyUnlinked
-                  ? "工事件名の付いていない現場はありません。"
-                  : "配置のある取引先はまだありません。"}
+                  ? "工事件名に紐づいていない現場はありません。"
+                  : "現場のある取引先はまだありません。"}
             </li>
           )}
         </ul>
         <div className="border-t border-slate-100 px-3 py-1.5 text-xs font-medium text-slate-500">
-          {data.customers.length} 社{!q && !onlyUnlinked && "（配置の無い取引先は検索で出ます）"}
+          {data.customers.length} 社{!q && !onlyUnlinked && "（現場の無い取引先は検索で出ます）"}
         </div>
       </section>
 
@@ -129,7 +113,7 @@ export default async function BillingPage({
       <section className="min-h-0 flex-1 overflow-y-auto">
         {data.detail ? (
           // 🔴 取引先を替えたら作り直す（前の取引先で選んだチェックや書きかけを持ち越さない）
-          <CustomerDetail key={openId} ctx={{ d: data.detail, today: data.today, editable }} />
+          <CustomerDetail key={openId} d={data.detail} editable={editable} />
         ) : (
           <div className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-6 text-[13px] text-slate-500">
             左の一覧から取引先を選んでください。
@@ -154,63 +138,53 @@ function TabLink({ label, on, to }: { label: string; on: boolean; to: string }) 
   );
 }
 
-function Panel({ title, meta, children }: { title: string; meta?: string; children: React.ReactNode }) {
-  return (
-    <section className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
-      <div className="mb-2 flex flex-wrap items-baseline gap-2">
-        <h2 className="text-[15px] font-semibold tracking-tight text-slate-900">{title}</h2>
-        {meta && <span className="text-xs font-medium text-slate-500">{meta}</span>}
-      </div>
-      {children}
-    </section>
-  );
-}
+type DestOption = { id: string; label: string };
 
-function CustomerDetail({ ctx }: { ctx: Ctx }) {
-  const { d, editable } = ctx;
-  const options = destOptions(d);
-  const empty = d.destinations.length === 0 && d.looseTitles.length === 0;
+function CustomerDetail({ d, editable }: { d: BillingCustomerDetail; editable: boolean }) {
+  const options: DestOption[] = d.destinations
+    .filter((x) => x.status === "active")
+    .map((x) => ({ id: x.id, label: x.label }));
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-[18px] font-semibold tracking-tight text-slate-900">{d.customer.name}</h1>
-        {editable && (
-          <>
-            <DestinationForm customer={d.customer} contacts={d.contacts} />
-            <WorkTitleForm customerId={d.customer.id} destinations={options} />
-          </>
-        )}
-      </div>
+      <h1 className="text-[18px] font-semibold tracking-tight text-slate-900">{d.customer.name}</h1>
+      {editable && (
+        <div className="flex flex-col items-start gap-2">
+          <DestinationForm customer={d.customer} contacts={d.contacts} />
+          <WorkTitleForm customerId={d.customer.id} destinations={options} sites={d.sites} />
+        </div>
+      )}
 
-      {/* 🔴 付け忘れを拾うのがこの画面の仕事なので、まだ付いていない現場を上に置く */}
-      {d.unlinked.length > 0 && (
-        <Panel title="まだ付いていない現場" meta={`${d.unlinked.length} 現場`}>
-          {editable ? (
-            <UnlinkedSites customerId={d.customer.id} sites={d.unlinked} targets={d.targets} />
-          ) : (
-            <p className="text-[13px] leading-snug text-slate-700">{d.unlinked.map((s) => s.name).join("、")}</p>
-          )}
-        </Panel>
+      {/* 🔴 現場の一覧はここに出さない（いちばん下の階層が目立ち、請求先・工事件名が埋もれるため）。件数だけ知らせる */}
+      {d.unlinkedCount > 0 && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] font-medium text-amber-800">
+          工事件名に紐づいていない現場が {d.unlinkedCount} 件あります
+        </p>
       )}
 
       {d.destinations.map((dest) => (
-        <DestinationPanel key={dest.id} dest={dest} options={options} ctx={ctx} />
+        <DestinationPanel key={dest.id} dest={dest} options={options} d={d} editable={editable} />
       ))}
 
       {d.looseTitles.length > 0 && (
-        <Panel title="取引先へ直接" meta="請求先を分けない工事件名">
-          <TitleList titles={d.looseTitles} options={options} ctx={ctx} />
-        </Panel>
+        <section className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+          <h2 className="mb-2 text-[16px] font-semibold tracking-tight text-slate-900">
+            請求先なし<span className="ml-2 text-xs font-medium text-slate-500">取引先へ直接</span>
+          </h2>
+          {d.looseTitles.map((t) => (
+            <TitleRow
+              key={t.id}
+              customerId={d.customer.id}
+              title={t}
+              destinations={options}
+              sites={d.sites}
+              editable={editable}
+            />
+          ))}
+        </section>
       )}
 
-      {d.exempt.length > 0 && (
-        <Panel title="工事件名は不要" meta="取引先へ直接請求する現場">
-          <SiteList sites={d.exempt} ctx={ctx} />
-        </Panel>
-      )}
-
-      {empty && d.exempt.length === 0 && (
+      {d.destinations.length === 0 && d.looseTitles.length === 0 && (
         <p className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-4 text-[13px] text-slate-500">
           請求先・工事件名はまだありません。
         </p>
@@ -219,23 +193,20 @@ function CustomerDetail({ ctx }: { ctx: Ctx }) {
   );
 }
 
-function destOptions(d: BillingCustomerDetail) {
-  return d.destinations
-    .filter((x) => x.status === "active")
-    .map((x) => ({ id: x.id, label: x.label }));
-}
-
 function DestinationPanel({
   dest,
   options,
-  ctx,
+  d,
+  editable,
 }: {
   dest: BillingDestinationView;
-  options: { id: string; label: string }[];
-  ctx: Ctx;
+  options: DestOption[];
+  d: BillingCustomerDetail;
+  editable: boolean;
 }) {
-  const { d, editable } = ctx;
   const c = d.customer;
+  // 停止中の請求先の工事件名を編集するとき、いまの請求先が選択肢から消えて別物に変わるのを防ぐ
+  const titleOptions = options.some((o) => o.id === dest.id) ? options : [...options, { id: dest.id, label: dest.label }];
   // 請求先に値があればそれ、無ければ取引先の値。どちらも無い項目は出さない
   const closing = dest.closing_day ?? c.closing_day;
   const designated = dest.uses_designated_invoice ?? c.uses_designated_invoice;
@@ -255,13 +226,12 @@ function DestinationPanel({
       className={`rounded-lg border border-slate-200 bg-white p-3 shadow-sm ${dest.status === "inactive" ? "opacity-60" : ""}`}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto text-[15px] font-semibold tracking-tight text-slate-900">
+        <h2 className="mr-auto text-[16px] font-semibold tracking-tight text-slate-900">
           {dest.label}
           {dest.status === "inactive" && <span className="ml-1.5 text-xs font-medium text-slate-500">停止中</span>}
         </h2>
         {editable && (
           <>
-            <WorkTitleForm customerId={c.id} destinations={options} defaultDestinationId={dest.id} />
             <DestinationForm customer={c} contacts={d.contacts} dest={dest} />
             <BillingDeleteButton kind="destination" id={dest.id} />
           </>
@@ -276,118 +246,19 @@ function DestinationPanel({
           ))}
         </p>
       )}
-      <div className="mt-2 flex flex-col gap-2">
-        <TitleList titles={dest.titles} options={options} ctx={ctx} />
-        {dest.sites.length > 0 && (
-          <div>
-            <p className="mb-1 text-[12px] font-medium text-slate-500">工事件名なしで付いている現場</p>
-            <SiteList sites={dest.sites} ctx={ctx} />
-          </div>
-        )}
-        {dest.titles.length === 0 && dest.sites.length === 0 && (
-          <p className="text-[13px] text-slate-500">工事件名も現場もまだ付いていません。</p>
-        )}
+      <div className="mt-2">
+        {dest.titles.map((t) => (
+          <TitleRow
+            key={t.id}
+            customerId={c.id}
+            title={t}
+            destinations={titleOptions}
+            sites={d.sites}
+            editable={editable}
+          />
+        ))}
+        {dest.titles.length === 0 && <p className="text-[13px] text-slate-500">工事件名はまだありません。</p>}
       </div>
     </section>
-  );
-}
-
-function TitleList({
-  titles,
-  options,
-  ctx,
-}: {
-  titles: WorkTitleView[];
-  options: { id: string; label: string }[];
-  ctx: Ctx;
-}) {
-  return (
-    <>
-      {titles.map((t) => {
-        // 停止中の請求先に付いた件名を直すとき、いまの請求先が選択肢から消えて別物に変わるのを防ぐ
-        const own = ctx.d.destinations.find((x) => x.id === t.destination_id);
-        const opts = own && !options.some((o) => o.id === own.id) ? [...options, { id: own.id, label: own.label }] : options;
-        return (
-          <div
-            key={t.id}
-            className={`rounded-md border border-slate-200 p-2 ${t.status === "inactive" ? "opacity-60" : ""}`}
-          >
-            <div className="mb-1 flex flex-wrap items-center gap-2">
-              <h3 className="mr-auto text-[14px] font-semibold text-slate-900">
-                {t.name}
-                {t.status === "inactive" && <span className="ml-1.5 text-xs font-medium text-slate-500">停止中</span>}
-                {t.note && <span className="ml-2 text-[12px] font-normal text-slate-500">{t.note}</span>}
-              </h3>
-              {ctx.editable && (
-                <>
-                  <WorkTitleForm customerId={ctx.d.customer.id} destinations={opts} title={t} />
-                  <BillingDeleteButton kind="title" id={t.id} />
-                </>
-              )}
-            </div>
-            {t.sites.length > 0 ? (
-              <SiteList sites={t.sites} ctx={ctx} />
-            ) : (
-              <p className="text-[12px] text-slate-500">いま付いている現場はありません。</p>
-            )}
-          </div>
-        );
-      })}
-    </>
-  );
-}
-
-/** 付いている現場。押すと推移と［変える］が開く */
-function SiteList({ sites, ctx }: { sites: LinkedSite[]; ctx: Ctx }) {
-  return (
-    <div className="flex flex-col gap-1">
-      {sites.map((s) => {
-        const upcoming = s.history.filter((h) => h.upcoming);
-        return (
-          <details key={s.siteId} className="rounded-md border border-slate-200">
-            <summary className="cursor-pointer px-2 py-1.5 text-[13px] text-slate-900 transition-all duration-150 ease-in-out hover:bg-slate-50">
-              {s.name}
-              {s.inactive && <span className="ml-1 text-xs text-slate-400">（停止中）</span>}
-              {upcoming.map((h) => (
-                <span key={h.id} className="ml-2 text-[12px] text-amber-700">
-                  {formatBoardDate(h.effectiveFrom)} から「{h.label}」
-                </span>
-              ))}
-              {s.gapFrom && (
-                <span className="ml-2 text-[12px] text-amber-700">
-                  {formatBoardDate(s.gapFrom)} からの配置に、まだ付いていない期間があります
-                </span>
-              )}
-            </summary>
-            <div className="flex flex-col gap-2 border-t border-slate-100 p-2">
-              <ul className="text-[13px] text-slate-700">
-                {s.history.map((h) => (
-                  <li key={h.id} className="flex flex-wrap items-center gap-2 border-b border-slate-100 py-1">
-                    <span className="tabular-nums text-slate-500">{formatBoardDate(h.effectiveFrom)} の稼働分から</span>
-                    <span className={h.current ? "font-semibold text-slate-900" : ""}>{h.label}</span>
-                    {h.current && s.history.length > 1 && (
-                      <span className="rounded bg-emerald-50 px-1.5 text-[11px] font-medium text-emerald-700">今</span>
-                    )}
-                    {ctx.editable && (
-                      <span className="ml-auto">
-                        <LinkRemoveButton id={h.id} />
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {ctx.editable && (
-                <SiteRelinkForm
-                  customerId={ctx.d.customer.id}
-                  siteId={s.siteId}
-                  targets={ctx.d.targets}
-                  today={ctx.today}
-                />
-              )}
-            </div>
-          </details>
-        );
-      })}
-    </div>
   );
 }
