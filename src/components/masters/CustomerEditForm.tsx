@@ -92,6 +92,18 @@ export function CustomerEditForm({
           {pending ? "保存中…" : "保存する"}
         </button>
 
+        {/* 🔴 結果はボタンの隣に出す。離れた場所に出すと、押したのに気づかれない */}
+        {error && (
+          <span className="rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-[13px] text-rose-700">
+            {error}
+          </span>
+        )}
+        {saved && !error && (
+          <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[13px] text-emerald-700">
+            保存しました。
+          </span>
+        )}
+
         <div className="ml-auto">
           {!asking ? (
             <button
@@ -155,18 +167,6 @@ export function CustomerEditForm({
             </div>
           )}
         </div>
-
-        {/* 🔴 結果はボタンの隣に出す。離れた場所に出すと、押したのに気づかれない */}
-        {error && (
-          <span className="ml-3 rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-[13px] text-rose-700">
-            {error}
-          </span>
-        )}
-        {saved && !error && (
-          <span className="ml-3 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[13px] text-emerald-700">
-            保存しました。
-          </span>
-        )}
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Section title="識別・名称">
@@ -185,7 +185,7 @@ export function CustomerEditForm({
                 className={FIELD}
               />
             </Field>
-            <Field label="フリガナ">
+            <Field label="フリガナ" hint="必須">
               <input
                 value={nameKana}
                 onChange={(e) => edit(setNameKana)(e.target.value)}

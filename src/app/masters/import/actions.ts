@@ -14,6 +14,7 @@
 
 import { refresh } from "next/cache";
 import { requirePermission } from "@/lib/auth";
+import { fetchAll } from "@/lib/fetch-all";
 import { createClient } from "@/lib/supabase/server";
 import type {
   CustomerImportRow,
@@ -346,16 +347,16 @@ export async function importMaster(input: ImportInput): Promise<ImportResult> {
       if (ids.length === 1) linkTo.set(r.staff_code, ids[0]);
     }
 
-    const rows = input.rows.map((r) => ({
+    const toRow = (r: (typeof input.rows)[number]) => ({
       staff_code: r.staff_code,
       name: r.name,
-      name_kana: r.name_kana,
+      name_kana: r.name_kana ?? knownKana.get(r.staff_code) ?? null,
       contact_name: r.contact_name,
       billing_no: r.billing_no,
       billing_name: r.billing_name,
       jurisdiction_id: jid(r.jurisdiction_code),
       department_id: did(r.department_code),
-    }));
+    });
 
     // 先にコードを付ける（件数は少ない＝1件ずつでよい）。付けたあとは下の upsert が「更新」として扱う
     const linkedCustomers: string[] = [];
@@ -365,7 +366,23 @@ export async function importMaster(input: ImportInput): Promise<ImportResult> {
       linkedCustomers.push(input.rows.find((r) => r.staff_code === code)?.name ?? code);
     }
 
-    for (const part of chunk(rows)) {
+    // 🔴 CSV のフリガナが空のときは、画面で入れたフリガナを残す（2026-12-25）。
+    //   空のまま upsert すると、手で埋めたものが取り込むたびに消える。
+    //   コードを付けた直後の取引先も拾えるよう、上の処理のあとに読む
+    const knownKana = new Map<string, string>();
+    const kana = await fetchAll<{ staff_code: string; name_kana: string }>((from, to) =>
+      supabase
+        .from("customers")
+        .select("staff_code, name_kana")
+        .not("staff_code", "is", null)
+        .not("name_kana", "is", null)
+        .order("id")
+        .range(from, to),
+    );
+    if (kana.error) return { ok: false, message: toMessage(kana.error) };
+    for (const c of kana.data) knownKana.set(c.staff_code, c.name_kana);
+
+    for (const part of chunk(input.rows.map(toRow))) {
       const { error } = await supabase
         .from("customers")
         .upsert(part, { onConflict: "staff_code" });

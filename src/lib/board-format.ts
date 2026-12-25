@@ -187,6 +187,14 @@ export function kanaRow(kana: string | null | undefined): string {
   return KANA_ROWS.find((r) => code <= r.to)?.label ?? KANA_OTHER;
 }
 
+/** フリガナの表記をそろえる（半角カナ・ひらがな → 全角カタカナ、前後の空白を取る）。2026-12-25 */
+export function toKatakana(kana: string): string {
+  return kana
+    .normalize("NFKC")
+    .trim()
+    .replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
+}
+
 /** あかさたなで束ねる。並びは呼ぶ側のフリガナ順のまま。フリガナの無い取引先は「他」で最後 */
 export function groupByKana<T>(
   items: T[],

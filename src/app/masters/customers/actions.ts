@@ -12,6 +12,7 @@
 
 import { refresh } from "next/cache";
 import { requirePermission } from "@/lib/auth";
+import { toKatakana } from "@/lib/board-format";
 import { createClient } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | { ok: false; message: string };
@@ -66,6 +67,9 @@ export async function updateCustomer(input: CustomerInput): Promise<ActionResult
   await requirePermission("sites");
 
   if (!input.name.trim()) return { ok: false, message: "取引先名を入れてください。" };
+  // 🔴 フリガナは必須（2026-12-25 柴山）。一覧が五十音順・あかさたなで畳むため、無いと「他」に入って探せない
+  const nameKana = toKatakana(input.nameKana);
+  if (!nameKana) return { ok: false, message: "フリガナを入れてください。" };
 
   const supabase = await createClient();
   const { error } = await supabase
@@ -73,7 +77,7 @@ export async function updateCustomer(input: CustomerInput): Promise<ActionResult
     .update({
       staff_code: orNull(input.staffCode),
       name: input.name.trim(),
-      name_kana: orNull(input.nameKana),
+      name_kana: nameKana,
       contact_name: orNull(input.contactName),
       billing_no: orNull(input.billingNo),
       billing_name: orNull(input.billingName),
@@ -129,6 +133,8 @@ export async function createCustomer(input: {
 
   const name = input.name.trim();
   if (!name) return { ok: false, message: "取引先名を入れてください。" };
+  const nameKana = toKatakana(input.nameKana);
+  if (!nameKana) return { ok: false, message: "フリガナを入れてください。" };
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -136,7 +142,7 @@ export async function createCustomer(input: {
     .insert({
       name,
       staff_code: orNull(input.staffCode),
-      name_kana: orNull(input.nameKana),
+      name_kana: nameKana,
       contact_name: orNull(input.contactName),
     })
     .select("id")

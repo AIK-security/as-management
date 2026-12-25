@@ -58,6 +58,8 @@ export type MasterQuery = {
   st: string;
   /** 所属：own（自社）/ partner（協力会社）。空なら全部 */
   co: string;
+  /** フリガナ：none（未設定だけ）。空なら全部。取引先の一覧だけが使う（2026-12-25） */
+  kana: string;
 };
 
 export type MasterSearchParams = {
@@ -68,6 +70,7 @@ export type MasterSearchParams = {
   j?: string;
   st?: string;
   co?: string;
+  kana?: string;
 };
 
 /** searchParams から検索条件を取り出す。全マスタ共通。 */
@@ -82,6 +85,7 @@ export function parseMasterQuery(sp: MasterSearchParams): MasterQuery {
     j: /^[0-9A-Za-z_-]{1,10}$/.test(sp.j ?? "") ? (sp.j as string) : "",
     st: pick(sp.st, ["active", "inactive"]),
     co: pick(sp.co, ["own", "partner"]),
+    kana: pick(sp.kana, ["none"]),
   };
 }
 
@@ -329,6 +333,9 @@ export async function listCustomers(query: MasterQuery): Promise<MasterList<Cust
     );
   }
   if (j) base = base.eq("jurisdiction_code", j);
+
+  // name_kana_sort は「無し」も空文字に揃えてある（20261002200000）
+  if (query.kana === "none") base = base.eq("name_kana_sort", "");
 
   const { cols, ascending } = sortColumns(CUSTOMER_SORTS, "name", query);
   for (const c of cols) base = base.order(c, { ascending, nullsFirst: false });

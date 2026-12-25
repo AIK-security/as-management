@@ -42,7 +42,7 @@ export default async function CustomersPage({
     listCustomers(query),
     listJurisdictionOptions(),
   ]);
-  const filtered = Boolean(query.j);
+  const filtered = Boolean(query.j || query.kana);
   const sortProps = { action: ACTION, query };
 
   return (
@@ -59,6 +59,7 @@ export default async function CustomersPage({
               label: "管轄",
               options: jurisdictions.map((j) => ({ value: j.code, label: j.name })),
             },
+            { name: "kana", label: "フリガナ", options: [{ value: "none", label: "未設定だけ" }] },
           ]}
         />
         <div className="flex items-center gap-2">

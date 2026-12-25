@@ -294,7 +294,7 @@ export function CustomerCreateForm() {
               className={FIELD + " font-mono"}
             />
           </Field>
-          <Field label="フリガナ">
+          <Field label="フリガナ" hint="必須">
             <input
               value={nameKana}
               onChange={(e) => setNameKana(e.target.value)}
@@ -316,7 +316,7 @@ export function CustomerCreateForm() {
       <div>
         <button
           type="button"
-          disabled={pending || name.trim() === ""}
+          disabled={pending || name.trim() === "" || nameKana.trim() === ""}
           onClick={() => run(() => createCustomer({ name, staffCode, nameKana, contactName }))}
           className={SUBMIT}
         >
