@@ -178,9 +178,18 @@ export default async function RatesPage({
             </li>
           )}
         </ul>
-        <div className="flex items-center border-t border-slate-100 px-3 py-1.5 text-xs font-medium text-slate-500">
-          {tab === "rated" ? data.customers.length : unrated.length} 社 ・ 今日 {dateLabel(data.today)} の時点
-          <Link href="/masters/rates/print" className="ml-auto text-indigo-700 hover:underline">
+        {/* 🔴 横に並べない（12/29 柴山「小さいし改行も雑」）。幅が狭く、文とリンクの両方が途中で折れるため */}
+        <div className="flex flex-col gap-2 border-t border-slate-200 p-2">
+          <p className="flex items-baseline justify-between whitespace-nowrap px-1 text-[13px] text-slate-600">
+            <span className="font-semibold tabular-nums text-slate-900">
+              {tab === "rated" ? data.customers.length : unrated.length} 社
+            </span>
+            <span className="tabular-nums">{dateLabel(data.today)} 時点</span>
+          </p>
+          <Link
+            href="/masters/rates/print"
+            className="flex h-9 items-center justify-center whitespace-nowrap rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-700 transition-all duration-150 ease-in-out hover:bg-slate-100"
+          >
             一覧を印刷・Excel
           </Link>
         </div>
