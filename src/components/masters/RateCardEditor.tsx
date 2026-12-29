@@ -4,7 +4,7 @@
 //   表の形が1つではない（16マス／24マス／平日・休日のみ／京急の誘導員A・B…）ので、
 //   格子の入力欄に固定せず、DB と同じ「行」の形で入れてもらう。下に格子のプレビューを出して確かめてもらう。
 //
-// 🔴 使っている取引先がある表を直すときは、確認のチェックを入れないと保存できない。
+// 🔴 使ったことのある取引先（過去も含む）がある表を直すときは、確認のチェックを入れないと保存できない。
 //   表の数字を直すと、その全社の**過去の単価まで**変わる。改定は「新しい表を作って日付から付ける」。
 "use client";
 
@@ -102,7 +102,8 @@ export function RateCardEditor({
   const router = useRouter();
   const [name, setName] = useState(initial.name);
   const [terms, setTerms] = useState(initial.terms);
-  const [status, setStatus] = useState(initial.status);
+  // アーカイブの出し入れは一覧で行う（2026-12-29）。ここでは今の状態のまま保存する
+  const status = initial.status;
   const [rows, setRows] = useState<Row[]>(() => initial.items.map(fromItem));
   const [ack, setAck] = useState(false);
   const [pending, setPending] = useState(false);
@@ -169,23 +170,15 @@ export function RateCardEditor({
     <div className="flex flex-col gap-3">
       {needsAck && (
         <Notice kind="error">
-          この表は {customerCount} 社が使っています。数字を直すと、その全社の<strong>今までの単価も</strong>変わります。
-          値上げ・改定のときは直さずに、一覧の［複製して作る］で新しい表を作り、取引先の画面の［単価を変える］で日付から付けてください。
+          この表を使ったことのある取引先は、過去も含めて {customerCount} 社です。数字を直すと、その全社の<strong>今までの単価も</strong>変わります。
+          値上げ・改定のときは直さずに、一覧の［複製］で新しい表を作り、取引先の画面の［単価を変える］で日付から付けてください。
         </Notice>
       )}
 
       <Section title="表の名前・注記">
-        <div className="grid grid-cols-[1fr_10rem] gap-2">
-          <Field label="表の名前" hint="例：標準 24（見積書）">
-            <input value={name} onChange={(e) => { setName(e.target.value); setSaved(false); }} className={FIELD} />
-          </Field>
-          <Field label="状態">
-            <select value={status} onChange={(e) => { setStatus(e.target.value as "active" | "inactive"); setSaved(false); }} className={FIELD}>
-              <option value="active">使用中</option>
-              <option value="inactive">使わない</option>
-            </select>
-          </Field>
-        </div>
+        <Field label="表の名前" hint="例：標準 24（見積書）">
+          <input value={name} onChange={(e) => { setName(e.target.value); setSaved(false); }} className={FIELD} />
+        </Field>
         <div className="mt-2">
           <Field label="注記" hint="別途加算・確認事項など（見積書の文章）">
             <textarea

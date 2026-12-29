@@ -11,6 +11,9 @@
 import { refresh } from "next/cache";
 import { requirePermission } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { todayInJst } from "@/lib/board-format";
+import { fetchAll } from "@/lib/fetch-all";
+import { activeCardUsers, type RateUsageRow } from "@/lib/rate-usage";
 import type { RateDayKind, RateJob, RateShift, RateUnit } from "@/lib/rate-labels";
 
 export type RateActionResult = { ok: true } | { ok: false; message: string };
@@ -32,6 +35,17 @@ export async function addRateAssignment(input: {
   if (!DATE.test(input.effectiveFrom)) return { ok: false, message: "稼働日を入れてください。" };
 
   const supabase = await createClient();
+  // 開いたままの画面には、あとからアーカイブされた表が選択肢に残っている
+  const { data: card, error: cardError } = await supabase
+    .from("rate_cards")
+    .select("status")
+    .eq("id", input.cardId)
+    .maybeSingle();
+  if (cardError) return { ok: false, message: `付けられませんでした（${cardError.message}）` };
+  if (card?.status === "inactive") {
+    return { ok: false, message: "この単価表はアーカイブされています。「単価表の一覧」で戻してから付けてください。" };
+  }
+
   const { error } = await supabase.from("rate_assignments").insert({
     customer_id: input.customerId,
     site_id: input.siteId || null,
@@ -146,6 +160,41 @@ export async function saveRateCard(input: {
 
   refresh();
   return { ok: true, id: data as string };
+}
+
+/**
+ * 単価表をアーカイブする／戻す（2026-12-29）。rate_cards.status の inactive ＝アーカイブ済み。
+ * 🔴 使用中の取引先（今日効いている・これから始まる）がある表はアーカイブさせない。
+ *   アーカイブしても割り当ては残るので、過去の単価の推移と金額は変わらない。
+ */
+export async function setRateCardArchived(input: { id: string; archived: boolean }): Promise<RateActionResult> {
+  await requirePermission("rates_edit");
+  const supabase = await createClient();
+
+  if (input.archived) {
+    // 今日効いているかは同じ取引先の別の表との前後で決まるので、全件を読む
+    const res = await fetchAll<RateUsageRow>((from, to) =>
+      supabase
+        .from("rate_assignments")
+        .select("rate_card_id, customer_id, site_id, effective_from")
+        .order("id")
+        .range(from, to),
+    );
+    if (res.error) return { ok: false, message: `アーカイブできませんでした（${res.error.message}）` };
+    const count = activeCardUsers(res.data, todayInJst()).get(input.id)?.size ?? 0;
+    if (count > 0) return { ok: false, message: `${count} 社が使用中のためアーカイブできません。` };
+  }
+
+  const what = input.archived ? "アーカイブできませんでした" : "戻せませんでした";
+  const { error, count } = await supabase
+    .from("rate_cards")
+    .update({ status: input.archived ? "inactive" : "active" }, { count: "exact" })
+    .eq("id", input.id);
+  if (error) return { ok: false, message: `${what}（${error.message}）` };
+  if (!count) return { ok: false, message: `${what}（権限が無いか、表が見つかりません）。` };
+
+  refresh();
+  return { ok: true };
 }
 
 // ── 別途加算料金・担当者（2026-12-16）─────────────────────────

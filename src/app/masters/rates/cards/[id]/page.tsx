@@ -43,7 +43,7 @@ export default async function RateCardPage({
         <div>
           {back}
           <h1 className="text-base font-semibold tracking-tight text-slate-900">{loaded.card.name}</h1>
-          <p className="text-xs font-medium text-slate-500">使っている取引先 {loaded.customerCount} 社</p>
+          <p className="text-xs font-medium text-slate-500">使ったことのある取引先 {loaded.customerCount} 社（過去も含む）</p>
         </div>
         <section className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
           <RateCardGrid card={loaded.card} />
@@ -69,6 +69,9 @@ export default async function RateCardPage({
         {back}
         <h1 className="text-base font-semibold tracking-tight text-slate-900">
           {isNew ? (from && loaded ? `「${loaded.card.name}」を写して新しい表を作る` : "新しい表を作る") : "単価表を直す"}
+          {!isNew && initial.status === "inactive" && (
+            <span className="ml-2 rounded bg-slate-200 px-1.5 text-[11px] font-semibold text-slate-600">アーカイブ済み</span>
+          )}
         </h1>
       </div>
       <RateCardEditor initial={initial} customerCount={isNew ? 0 : (loaded?.customerCount ?? 0)} />

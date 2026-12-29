@@ -14,6 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/fetch-all";
 import { compareByKana, todayInJst } from "@/lib/board-format";
 import { isNewCustomer } from "@/lib/new-customer";
+import { activeCardUsers, type RateUsageRow } from "@/lib/rate-usage";
 
 export * from "@/lib/rate-labels";
 import { headlineOf, type RateCard, type RateCardItem } from "@/lib/rate-labels";
@@ -132,7 +133,7 @@ export type UnratedCustomer = {
  */
 export type UnratedView = "worked" | "all" | "exempt";
 
-/** ［単価を変える］で選べる単価表（使用中のもの） */
+/** ［単価を変える］で選べる単価表（アーカイブしていないもの） */
 export type RateCardOption = { id: string; name: string; headline: number | null };
 
 export type RatesPageData = {
@@ -446,7 +447,7 @@ export type RateCardListRow = {
   status: "active" | "inactive";
   headline: number | null;
   itemCount: number;
-  /** この表を（今または過去に）使っている取引先の数 */
+  /** 使用中の取引先の数（今日効いている＋これから始まる。数え方は rate-usage.ts） */
   customerCount: number;
 };
 
@@ -464,19 +465,18 @@ export async function getRateCardList(): Promise<RateCardListRow[]> {
         .order("id")
         .range(from, to),
     ),
-    fetchAll<{ rate_card_id: string; customer_id: string }>((from, to) =>
-      supabase.from("rate_assignments").select("rate_card_id, customer_id").order("id").range(from, to),
+    fetchAll<RateUsageRow>((from, to) =>
+      supabase
+        .from("rate_assignments")
+        .select("rate_card_id, customer_id, site_id, effective_from")
+        .order("id")
+        .range(from, to),
     ),
   ]);
   for (const r of [cardRes, itemRes, assignRes]) {
     if (r.error) throw new Error(`単価表の取得に失敗しました: ${r.error.message}`);
   }
-  const users = new Map<string, Set<string>>();
-  for (const a of assignRes.data) {
-    const set = users.get(a.rate_card_id) ?? new Set<string>();
-    set.add(a.customer_id);
-    users.set(a.rate_card_id, set);
-  }
+  const users = activeCardUsers(assignRes.data, todayInJst());
   return cardRes.data
     .map((c) => {
       const items = itemRes.data.filter((i) => i.rate_card_id === c.id);
@@ -492,7 +492,7 @@ export async function getRateCardList(): Promise<RateCardListRow[]> {
     .sort((a, b) => a.name.localeCompare(b.name, "ja"));
 }
 
-/** 単価表1枚（編集画面） */
+/** 単価表1枚（編集画面）。customerCount は過去に使った取引先も含む（数字を直すと過去の単価も変わるため） */
 export async function getRateCard(id: string): Promise<{ card: RateCard; customerCount: number } | null> {
   const supabase = await createClient();
   const [cardRes, itemRes, assignRes] = await Promise.all([
