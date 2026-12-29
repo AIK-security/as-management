@@ -10,6 +10,7 @@ import {
   getRateList,
   getRatesPageData,
   hasMoreThanList,
+  knownStart,
   listAmount,
 } from "@/lib/rates";
 
@@ -19,6 +20,10 @@ export async function GET(request: Request) {
   return customerId ? customerCsv(customerId) : listCsv();
 }
 
+function columnLabel(c: (typeof RATE_LIST_COLUMNS)[number]) {
+  return `${RATE_JOB_LABEL[c.job]} ${RATE_SHIFT_LABEL[c.shift]} ${RATE_DAY_KIND_LABEL[c.day]}`;
+}
+
 async function listCsv() {
   const { today, rows } = await getRateList();
   const header = [
@@ -26,15 +31,17 @@ async function listCsv() {
     "現場",
     "単価表",
     "稼働日から",
-    ...RATE_LIST_COLUMNS.map((c) => `${RATE_JOB_LABEL[c.job]} ${RATE_SHIFT_LABEL[c.shift]} ${RATE_DAY_KIND_LABEL[c.day]}`),
+    ...RATE_LIST_COLUMNS.map((c) => columnLabel(c)),
+    ...RATE_LIST_COLUMNS.map((c) => `残業 ${columnLabel(c)}（1時間）`),
     "ほかの単価",
   ];
   const body = rows.map((r) => [
     r.customerName,
     r.siteName ?? "全体",
     r.card.name,
-    r.effectiveFrom,
+    knownStart(r.effectiveFrom) ?? "",
     ...RATE_LIST_COLUMNS.map((c) => String(listAmount(r.card, c) ?? "")),
+    ...RATE_LIST_COLUMNS.map((c) => String(listAmount(r.card, c, true) ?? "")),
     hasMoreThanList(r.card) ? "あり" : "",
   ]);
   return csv([header, ...body], `取引先単価一覧_${today}.csv`);
@@ -56,7 +63,7 @@ async function customerCsv(customerId: string) {
       d.customer.name,
       t.name,
       h.cardName,
-      h.effectiveFrom,
+      knownStart(h.effectiveFrom) ?? "",
       i.job === "other" ? (i.label ?? "") : RATE_JOB_LABEL[i.job],
       RATE_SHIFT_LABEL[i.shift],
       RATE_DAY_KIND_LABEL[i.day_kind],

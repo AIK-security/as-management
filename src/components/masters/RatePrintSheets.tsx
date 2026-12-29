@@ -5,6 +5,7 @@ import {
   RATE_LIST_COLUMNS,
   RATE_SHIFT_LABEL,
   hasMoreThanList,
+  knownStart,
   listAmount,
 } from "@/lib/rate-labels";
 import type { RateCustomerDetail, RateListRow } from "@/lib/rates";
@@ -63,15 +64,18 @@ export function RateList({ rows, today }: { rows: RateListRow[]; today: string }
               <td className={`${TD} font-medium`}>{r.customerName}</td>
               <td className={TD}>{r.siteName ?? "全体"}</td>
               <td className={TD}>{r.card.name}</td>
-              <td className={`${TD} whitespace-nowrap`}>{dateLabel(r.effectiveFrom)}</td>
+              <td className={`${TD} whitespace-nowrap`}>{dateLabel(knownStart(r.effectiveFrom) ?? "—")}</td>
               {RATE_LIST_COLUMNS.map((col) => {
                 const v = listAmount(r.card, col);
+                const overtime = listAmount(r.card, col, true);
                 return (
                   <td
                     key={`${col.job}-${col.shift}-${col.day}`}
-                    className={`${TD} text-right font-mono tabular-nums ${v === null ? "text-slate-300" : ""}`}
+                    className={`${TD} whitespace-nowrap text-right font-mono tabular-nums`}
                   >
-                    {v === null ? "—" : yen(v)}
+                    <div className={v === null ? "text-slate-300" : ""}>{v === null ? "—" : yen(v)}</div>
+                    {/* 🔴 列を分けない。金額だけで24列になり、A4 横では読めない大きさになる */}
+                    {overtime !== null && <div className="text-[10px] text-slate-600">残 {yen(overtime)}</div>}
                   </td>
                 );
               })}
@@ -81,7 +85,7 @@ export function RateList({ rows, today }: { rows: RateListRow[]; today: string }
         </tbody>
       </table>
       <p className="mt-1.5 text-[11px] text-slate-500">
-        金額は1人1日あたり（円）。「ほか」が「あり」の表には、残業・時間単価・そのほかの職種の単価もあります（単価表で確認）。
+        上の段は1人1日あたり、「残」は残業1時間あたりの金額（円）。「ほか」が「あり」の表には、そのほかの職種などの単価もあります（単価表で確認）。「稼働日から」の「—」は、開始日の記録が無いものです。
       </p>
     </>
   );
@@ -108,7 +112,7 @@ export function CustomerSheet({ d, today }: { d: RateCustomerDetail; today: stri
           <div className="mb-1 flex flex-wrap items-baseline gap-x-3 text-[13px] text-slate-700">
             <h2 className="font-semibold text-slate-900">{p.title}</h2>
             <span>{p.h.cardName}</span>
-            <span>{dateLabel(p.h.effectiveFrom)} の稼働分から</span>
+            {knownStart(p.h.effectiveFrom) && <span>{dateLabel(p.h.effectiveFrom)} の稼働分から</span>}
           </div>
           {d.cards[p.h.cardId] && <RateCardGrid card={d.cards[p.h.cardId]} />}
         </section>
