@@ -21,6 +21,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { keepSiteJurisdictions } from "@/lib/site-jurisdictions";
 import { fetchAll } from "@/lib/fetch-all";
+import { fetchSiteBillingLabels } from "@/lib/site-billing-label";
 import { foldQuals } from "@/lib/qual-labels";
 import {
   GROUP_WORK_KINDS,
@@ -49,6 +50,7 @@ import type {
   Qualification,
   Shift,
   Site,
+  SiteBillingLabel,
 } from "@/lib/types";
 
 /** 週表のセルに並ぶ隊員1名。🔴 `PlateView` とは別物（上のコメント参照） */
@@ -90,6 +92,7 @@ export type WeekCell = {
 export type WeekSiteRow = {
   site: Site;
   customer: Customer | null;
+  billing: SiteBillingLabel | null;
   cells: WeekCell[];
 };
 
@@ -242,7 +245,7 @@ export async function getWeekBoardData(params: WeekBoardParams = {}): Promise<We
 
   // 🔴 ここに足すクエリは「管轄が決まっていれば投げられる」ものだけ。
   //   他の結果に依存するものを混ぜると静かに壊れる（board.ts と同じ約束）。
-  const [shiftRes, assignRes, guardsRes, companiesRes, qualsRes, guardQualsRes] =
+  const [shiftRes, assignRes, guardsRes, companiesRes, qualsRes, guardQualsRes, billingLabels] =
     await Promise.all([
       supabase
         .from("shifts")
@@ -305,6 +308,7 @@ export async function getWeekBoardData(params: WeekBoardParams = {}): Promise<We
           .order("qualification_id")
           .range(from, to),
       ),
+      fetchSiteBillingLabels(supabase),
     ]);
 
   for (const r of [shiftRes, assignRes, guardsRes, companiesRes, qualsRes, guardQualsRes]) {
@@ -386,6 +390,7 @@ export async function getWeekBoardData(params: WeekBoardParams = {}): Promise<We
       row = {
         site: siteCols as Site,
         customer: customer ?? null,
+        billing: billingLabels.get(site.id) ?? null,
         cells: dates.map((d) => ({ date: d, shifts: [], headcount: 0, placed: 0 })),
       };
       rowBySite.set(site.id, row);

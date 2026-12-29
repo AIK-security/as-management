@@ -178,8 +178,11 @@ export default async function RatesPage({
             </li>
           )}
         </ul>
-        <div className="border-t border-slate-100 px-3 py-1.5 text-xs font-medium text-slate-500">
+        <div className="flex items-center border-t border-slate-100 px-3 py-1.5 text-xs font-medium text-slate-500">
           {tab === "rated" ? data.customers.length : unrated.length} 社 ・ 今日 {dateLabel(data.today)} の時点
+          <Link href="/masters/rates/print" className="ml-auto text-indigo-700 hover:underline">
+            一覧を印刷・Excel
+          </Link>
         </div>
       </section>
 
@@ -334,6 +337,14 @@ function CustomerDetail({ d, edit }: { d: RateCustomerDetail; edit: EditCtx }) {
       <div className="flex items-baseline gap-3">
         <h1 className="text-[18px] font-semibold tracking-tight text-slate-900">{c.name}</h1>
         {c.staff_code && <span className="text-xs font-medium text-slate-500">担当コード {c.staff_code}</span>}
+        {(d.history.length > 0 || d.sites.length > 0) && (
+          <Link
+            href={`/masters/rates/print?c=${c.id}`}
+            className="ml-auto rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[13px] font-medium text-slate-700 transition-all duration-150 ease-in-out hover:bg-slate-100"
+          >
+            単価表を印刷・Excel
+          </Link>
+        )}
       </div>
 
       {/* ① 今の単価（取引先全体） */}

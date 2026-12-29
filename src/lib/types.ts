@@ -244,6 +244,9 @@ export type OffBox = {
 };
 
 /** 配置ボードの1行（現場 × 枠） */
+/** 現場に紐づいた請求先の表示（2026-12-28）。name＝作業所名（担当者名）、others＝ほかの請求先の数 */
+export type SiteBillingLabel = { name: string; others: number; detail: string };
+
 export type ShiftRow = {
   shift: Shift;
   site: Site;
@@ -251,6 +254,7 @@ export type ShiftRow = {
   plates: PlateView[];
   /** 現場が求める資格のうち、誰も持っていないもの */
   missingQualifications: Qualification[];
+  billing: SiteBillingLabel | null;
 };
 
 export type BoardWarning = {

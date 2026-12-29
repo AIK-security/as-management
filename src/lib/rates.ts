@@ -180,19 +180,8 @@ function toHistory(rows: AssignmentRaw[], cards: Map<string, RateCard>, today: s
   });
 }
 
-export async function getRatesPageData(params: {
-  q: string;
-  customerId: string | null;
-  /** 書き換えられる人か（選択肢を余分に読むかどうか） */
-  editable?: boolean;
-  /** 指定が無いとき一覧の先頭を開くか（［単価なし］タブでは開かない） */
-  openFirst?: boolean;
-  /** ［単価なし］の見せ方 */
-  unratedView?: UnratedView;
-}): Promise<RatesPageData> {
-  const supabase = await createClient();
-  const today = todayInJst();
-
+/** 割り当ての全件と、中身の入った単価表（一覧・印刷で共用） */
+async function loadAssignments(supabase: Awaited<ReturnType<typeof createClient>>) {
   const [assignRes, cardRes, itemRes] = await Promise.all([
     // 🔴 生成型が無いため supabase-js は埋め込みを配列と推論する。ここは unknown で受けて下で形を付ける
     fetchAll<Omit<AssignmentRaw, "customer" | "site"> & { customer: unknown; site: unknown }>((from, to) =>
@@ -228,6 +217,24 @@ export async function getRatesPageData(params: {
   for (const c of cardRes.data) cards.set(c.id, { ...c, items: [] });
   for (const it of itemRes.data) cards.get(it.rate_card_id)?.items.push(it);
   for (const c of cards.values()) c.items.sort((a, b) => a.sort - b.sort);
+
+  return { assignments, cards };
+}
+
+export async function getRatesPageData(params: {
+  q: string;
+  customerId: string | null;
+  /** 書き換えられる人か（選択肢を余分に読むかどうか） */
+  editable?: boolean;
+  /** 指定が無いとき一覧の先頭を開くか（［単価なし］タブでは開かない） */
+  openFirst?: boolean;
+  /** ［単価なし］の見せ方 */
+  unratedView?: UnratedView;
+}): Promise<RatesPageData> {
+  const supabase = await createClient();
+  const today = todayInJst();
+
+  const { assignments, cards } = await loadAssignments(supabase);
 
   // ── 取引先ごとにまとめる ──────────────────────────────
   const byCustomer = new Map<string, AssignmentRaw[]>();
@@ -505,4 +512,49 @@ export async function getRateCard(id: string): Promise<{ card: RateCard; custome
     card: { ...(cardRes.data as Omit<RateCard, "items">), items: (itemRes.data ?? []) as RateCardItem[] },
     customerCount: new Set((assignRes.data ?? []).map((a) => a.customer_id)).size,
   };
+}
+
+/** 印刷・Excel 用の一覧の1行（取引先全体、または現場ごとの例外）。今日の時点で効いているものだけ */
+export type RateListRow = {
+  customerId: string;
+  customerName: string;
+  /** null＝取引先全体 */
+  siteName: string | null;
+  effectiveFrom: string;
+  card: RateCard;
+};
+
+/** 取引先ごとの今の単価（/masters/rates/print）。取引先のフリガナ順、同じ取引先の中は 全体 → 現場名順 */
+export async function getRateList(): Promise<{ today: string; rows: RateListRow[] }> {
+  const supabase = await createClient();
+  const today = todayInJst();
+  const { assignments, cards } = await loadAssignments(supabase);
+
+  // 〈取引先×現場〉ごとに、始まっているもののうち最新の1行
+  const latest = new Map<string, AssignmentRaw>();
+  for (const a of assignments) {
+    if (a.effective_from > today) continue;
+    const key = `${a.customer_id}|${a.site_id ?? ""}`;
+    const cur = latest.get(key);
+    if (!cur || a.effective_from > cur.effective_from) latest.set(key, a);
+  }
+
+  const rows = [...latest.values()]
+    // 終了した現場の例外は出さない
+    .filter((a) => a.customer && cards.has(a.rate_card_id) && a.site?.status !== "inactive")
+    .sort(
+      (a, b) =>
+        compareByKana(a.customer!, b.customer!) ||
+        a.customer_id.localeCompare(b.customer_id) ||
+        Number(!!a.site_id) - Number(!!b.site_id) ||
+        (a.site?.name ?? "").localeCompare(b.site?.name ?? "", "ja"),
+    )
+    .map((a) => ({
+      customerId: a.customer_id,
+      customerName: a.customer!.name,
+      siteName: a.site_id ? (a.site?.name ?? "") : null,
+      effectiveFrom: a.effective_from,
+      card: cards.get(a.rate_card_id)!,
+    }));
+  return { today, rows };
 }

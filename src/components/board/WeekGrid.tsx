@@ -42,6 +42,7 @@ import type {
   WeekPlate,
 } from "@/lib/week-board";
 import type { Guard, OffKind } from "@/lib/types";
+import { BillingLabel } from "@/components/board/BillingLabel";
 import { DUTY_TIME_MISSING_PLATE, DutyTimeNote } from "@/components/board/DutyTimeDialog";
 import { TIMED_OFF_KINDS, type DutyTime } from "@/lib/duty-time";
 
@@ -360,6 +361,7 @@ export function WeekGrid({
                     <span className="line-clamp-2" title={row.site.name}>
                       {row.site.name}
                     </span>
+                    <BillingLabel billing={row.billing} className="text-[11px] leading-tight" />
                   </th>
                   {row.cells.map((cell, i) => (
                     <Cell key={cell.date} cell={cell} dayHref={dayHrefs[i]} editable={editable} />

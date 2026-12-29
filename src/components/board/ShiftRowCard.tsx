@@ -52,6 +52,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
+import { BillingLabel } from "@/components/board/BillingLabel";
 import { DraggablePlate, EmptySlot } from "@/components/board/Plate";
 import {
   JOB_TYPE_LABEL,
@@ -107,7 +108,7 @@ export function ShiftRowCard({
   /** その人だけ現着中止（2026-10-08） */
   onSetOnsiteCancelled?: (assignmentId: string, cancelled: boolean) => void;
 }) {
-  const { shift, site, customer, plates, missingQualifications } = row;
+  const { shift, site, customer, plates, missingQualifications, billing } = row;
   const isDraft = shift.status === "draft";
   // 🔴 中止（行く前の中止）。枠も配置も残したまま状態だけが変わる。
   //   現着中止（work_kind の「現中」）とは別物 ─ あちらは稼働が立つ。
@@ -261,6 +262,10 @@ export function ShiftRowCard({
               中止
             </span>
           )}
+
+          {/* 🔴 作業所・担当者はこの行の空きに入れる（2026-12-28 柴山「カードの高さはできるだけ変えたくない」）。
+              basis-0 なので、長くても行が折り返さない（切って出し、全文はカーソルを合わせて見る） */}
+          <BillingLabel billing={billing} className="t-meta flex-1 basis-0" />
 
           {/* 操作は右端へ寄せる。ml-auto は**まとめた箱**に付ける ──
               個々のボタンに付けると、中止で状態バッジが消えたとき

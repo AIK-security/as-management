@@ -11,6 +11,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { keepSiteJurisdictions } from "@/lib/site-jurisdictions";
 import { fetchAll } from "@/lib/fetch-all";
+import { fetchSiteBillingLabels } from "@/lib/site-billing-label";
 import { foldQuals, lacksJobQual } from "@/lib/qual-labels";
 // 🔴 内部でも使う。再エクスポートしただけでは同一モジュール内から参照できない
 import {
@@ -255,6 +256,7 @@ export async function getBoardData(params: BoardParams = {}): Promise<BoardData>
     spanRes,
     sitePickRes,
     customerPickRes,
+    billingLabels,
   ] = await Promise.all([
     shiftsQuery,
 
@@ -351,6 +353,9 @@ export async function getBoardData(params: BoardParams = {}): Promise<BoardData>
         .order("id")
         .range(from, to),
     ),
+
+    // 現場に紐づいた作業所・担当者（表示だけ・2026-12-28）
+    fetchSiteBillingLabels(supabase),
   ]);
 
   for (const r of [
@@ -526,7 +531,7 @@ export async function getBoardData(params: BoardParams = {}): Promise<BoardData>
       }
     }
 
-    rows.push({ shift, site, customer: site.customer, plates, missingQualifications });
+    rows.push({ shift, site, customer: site.customer, plates, missingQualifications, billing: billingLabels.get(site.id) ?? null });
   }
 
   // ── 時間帯の重なり（要確認に最初から出す）────────────

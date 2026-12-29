@@ -58,3 +58,30 @@ export function headlineOf(card: RateCard | undefined): number | null {
   );
   return it ? it.amount : null;
 }
+
+// ── 印刷・Excel の一覧で使う12列（2026-12-28）─────────────
+export const RATE_LIST_COLUMNS: { job: "traffic" | "train"; shift: RateShift; day: "weekday" | "saturday" | "holiday" }[] =
+  (["traffic", "train"] as const).flatMap((job) =>
+    (["day", "night"] as const).flatMap((shift) =>
+      (["weekday", "saturday", "holiday"] as const).map((day) => ({ job, shift, day })),
+    ),
+  );
+
+/** 一覧の12列に出す行か（通常・人/日・標準の2職種） */
+function isListItem(i: RateCardItem): boolean {
+  return i.job !== "other" && !i.is_overtime && i.unit === "person_day";
+}
+
+/** 一覧の1マスの金額。「全日」「平日・土曜」の行は、当てはまる曜日すべてに入れる */
+export function listAmount(card: RateCard, col: (typeof RATE_LIST_COLUMNS)[number]): number | null {
+  const fits = (d: RateDayKind) =>
+    d === col.day || d === "all" || (d === "weekday_saturday" && col.day !== "holiday");
+  const hits = card.items.filter((i) => isListItem(i) && i.job === col.job && i.shift === col.shift && fits(i.day_kind));
+  // 曜日ちょうどの行があれば、まとめの行より優先する
+  return (hits.find((i) => i.day_kind === col.day) ?? hits[0])?.amount ?? null;
+}
+
+/** 一覧の12列に出ない単価（残業・時間単価・その他の職種）があるか */
+export function hasMoreThanList(card: RateCard): boolean {
+  return card.items.some((i) => !isListItem(i));
+}
