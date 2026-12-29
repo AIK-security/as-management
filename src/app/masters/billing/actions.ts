@@ -22,10 +22,8 @@ export type DestinationInput = {
   id: string | null;
   customerId: string;
   officeName: string;
-  /** 登録済みの担当者。newContact があるときは見ない */
-  contactId: string;
-  /** ［＋ 担当者を追加］で入れた人。無ければ null */
-  newContact: { name: string; department: string; tel: string } | null;
+  /** 担当者の名前。単価画面の担当者とはつながない（2026-12-29） */
+  contactName: string;
   address: string;
   /** "" ＝取引先と同じ・"31" ＝末日 */
   closingDay: string;
@@ -36,15 +34,18 @@ export type DestinationInput = {
   deliveryNote: string;
   note: string;
   active: boolean;
+  /** 追加のとき、続けて登録する工事件名と、紐づける現場。どちらも空でよい */
+  title: string;
+  siteIds: string[];
 };
 
 export async function saveDestination(input: DestinationInput): Promise<BillingActionResult> {
   await requirePermission("billing_edit");
-  if (input.newContact && !input.newContact.name.trim()) {
-    return { ok: false, message: "追加する担当者の氏名を入れてください。" };
+  if (!input.officeName.trim()) {
+    return { ok: false, message: "作業所名を入れてください（担当者でまとめる取引先は、担当者の名前を入れます）。" };
   }
-  if (!input.officeName.trim() && !input.contactId && !input.newContact) {
-    return { ok: false, message: "作業所名か担当者のどちらかを入れてください。" };
+  if (!input.id && input.siteIds.length > 0 && !input.title.trim()) {
+    return { ok: false, message: "現場を紐づけるには、工事件名を入れてください。" };
   }
   let closing: number | null = null;
   if (input.closingDay !== "") {
@@ -55,22 +56,9 @@ export async function saveDestination(input: DestinationInput): Promise<BillingA
   }
 
   const supabase = await createClient();
-  let contactId = input.contactId || null;
-  if (input.newContact) {
-    const added = await addContact(supabase, input.customerId, input.newContact);
-    if (!added.ok) return added;
-    contactId = added.id;
-  }
-  // 担当者は登録できたのに請求先が保存できなかったとき、もう一度押して二重に足さないように伝える
-  const fail = (message: string): BillingActionResult => {
-    if (!input.newContact) return { ok: false, message };
-    refresh();
-    return { ok: false, message: `${message} 担当者は登録できているので、一覧から選んでください。` };
-  };
-
   const row = {
-    office_name: text(input.officeName),
-    contact_id: contactId,
+    office_name: input.officeName.trim(),
+    contact_name: text(input.contactName),
     address: text(input.address),
     closing_day: closing,
     invoice_due_note: text(input.invoiceDueNote),
@@ -80,48 +68,33 @@ export async function saveDestination(input: DestinationInput): Promise<BillingA
     note: text(input.note),
     status: input.active ? "active" : "inactive",
   };
-  const { error, count } = input.id
-    ? await supabase.from("billing_destinations").update(row, { count: "exact" }).eq("id", input.id)
-    : await supabase
-        .from("billing_destinations")
-        .insert({ ...row, customer_id: input.customerId }, { count: "exact" });
-  if (error) {
-    if (error.code === "23503") return fail("その担当者はこの取引先の担当者ではありません。");
-    return fail(toMessage(error));
+
+  if (!input.id) {
+    // 🔴 請求先・工事件名・紐づけを1回で登録する。途中で失敗したら DB が全部戻す
+    const { error } = await supabase.rpc("add_billing_destination", {
+      p_customer_id: input.customerId,
+      p_destination: row,
+      p_title: text(input.title),
+      p_site_ids: input.siteIds,
+    });
+    if (error) {
+      if (error.code === "P0002") {
+        return { ok: false, message: "この取引先の現場ではないものが混ざっています。画面を開き直してください。" };
+      }
+      return { ok: false, message: toMessage(error) };
+    }
+    refresh();
+    return { ok: true };
   }
-  if (!count) return fail("保存できませんでした（もう消されています）。");
+
+  const { error, count } = await supabase
+    .from("billing_destinations")
+    .update(row, { count: "exact" })
+    .eq("id", input.id);
+  if (error) return { ok: false, message: toMessage(error) };
+  if (!count) return { ok: false, message: "保存できませんでした（もう消されています）。" };
   refresh();
   return { ok: true };
-}
-
-/** 空白と全角・半角の違いを無視して比べる */
-const sameKey = (s: string | null) => (s ?? "").normalize("NFKC").replace(/\s/g, "");
-
-/** 担当者を足す。氏名と部署が同じ人がいれば足さない（同じ人を二重に登録しないため） */
-async function addContact(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  customerId: string,
-  c: { name: string; department: string; tel: string },
-): Promise<{ ok: true; id: string } | { ok: false; message: string }> {
-  const { data: existing, error: readError } = await supabase
-    .from("customer_contacts")
-    .select("name, department")
-    .eq("customer_id", customerId)
-    .limit(1000);
-  if (readError) return { ok: false, message: toMessage(readError) };
-  if (existing.some((x) => sameKey(x.name) === sameKey(c.name) && sameKey(x.department) === sameKey(c.department))) {
-    return {
-      ok: false,
-      message: "同じ氏名・部署の担当者がもう登録されています。一覧から選んでください（別の人なら部署を入れてください）。",
-    };
-  }
-  const { data, error } = await supabase
-    .from("customer_contacts")
-    .insert({ customer_id: customerId, name: c.name.trim(), department: text(c.department), tel: text(c.tel) })
-    .select("id")
-    .single();
-  if (error) return { ok: false, message: toMessage(error) };
-  return { ok: true, id: data.id };
 }
 
 export async function saveWorkTitle(input: {

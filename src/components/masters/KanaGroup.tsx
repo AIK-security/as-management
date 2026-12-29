@@ -9,11 +9,14 @@ import { useState } from "react";
 
 export function KanaGroup({
   label,
+  suffix = "行",
   count,
   initialOpen = false,
   children,
 }: {
   label: string;
+  /** 見出しの後ろ。あかさたな以外のまとまりでは空にする */
+  suffix?: string;
   count: number;
   initialOpen?: boolean;
   children: React.ReactNode;
@@ -28,7 +31,7 @@ export function KanaGroup({
         className="flex w-full items-center gap-2 border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-left text-xs font-semibold text-slate-600 transition-all duration-150 ease-in-out hover:bg-slate-100"
       >
         <span className={`inline-block w-3 text-slate-400 transition-transform duration-150 ${open ? "rotate-90" : ""}`}>▶</span>
-        <span className="flex-1">{label}行</span>
+        <span className="flex-1">{label}{suffix}</span>
         <span className="font-medium tabular-nums text-slate-400">{count}</span>
       </button>
       {open && <ul>{children}</ul>}

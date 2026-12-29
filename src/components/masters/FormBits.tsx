@@ -10,7 +10,7 @@
 
 /** 入力欄の共通クラス。高さは h-9（CLAUDE.md のデザイン規約） */
 export const FIELD =
-  "h-9 w-full rounded-md border border-slate-300 px-2 text-[14px] text-slate-900 transition-all duration-150 ease-in-out focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20";
+  "h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-[14px] text-slate-900 transition-all duration-150 ease-in-out focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20";
 
 export function Field({
   label,

@@ -15,8 +15,9 @@ import { isNewCustomer } from "@/lib/new-customer";
 type DestinationRaw = {
   id: string;
   customer_id: string;
-  office_name: string | null;
-  contact_id: string | null;
+  /** 画面に出す名前。担当者でまとめる会社は、ここに担当者の名前を入れる（2026-12-29） */
+  office_name: string;
+  contact_name: string | null;
   address: string | null;
   closing_day: number | null;
   invoice_due_note: string | null;
@@ -47,6 +48,8 @@ export type BillingCustomerSummary = {
   titles: number;
   /** 工事件名に1つも紐づいていない現場の数 */
   unlinked: number;
+  /** 配置が1件でもある現場の数。［取引の多い取引先］の順に使う */
+  workedSites: number;
   /** 検索語が現場・作業所・工事件名に当たったとき、その名前 */
   matched: string[];
 };
@@ -73,9 +76,6 @@ export type PickableSite = {
 export type WorkTitleView = TitleRaw & { sites: LinkedSite[] };
 
 export type BillingDestinationView = DestinationRaw & {
-  /** 画面に出す名前（作業所名と担当者名） */
-  label: string;
-  contactName: string | null;
   titles: WorkTitleView[];
 };
 
@@ -87,6 +87,7 @@ export type BillingCustomerDetail = {
     invoice_due_note: string | null;
     payment_note: string | null;
     uses_designated_invoice: boolean;
+    bill_to_address: string | null;
   };
   destinations: BillingDestinationView[];
   /** 請求先を分けない工事件名（取引先へ直接） */
@@ -95,19 +96,18 @@ export type BillingCustomerDetail = {
   sites: PickableSite[];
   /** 工事件名に1つも紐づいていない現場の数（左の一覧の数と同じ数え方） */
   unlinkedCount: number;
-  contacts: { id: string; label: string }[];
 };
 
 export type BillingPageData = {
   today: string;
   customers: BillingCustomerSummary[];
+  /** 取引の多い取引先（配置のある現場が多い順）。検索中は空 */
+  frequent: BillingCustomerSummary[];
   detail: BillingCustomerDetail | null;
 };
 
-function destinationLabel(d: DestinationRaw, contactName: string | null): string {
-  if (d.office_name && contactName) return `${d.office_name}（${contactName}）`;
-  return d.office_name ?? contactName ?? "（名前なし）";
-}
+/** ［取引の多い取引先］に出す社数 */
+const FREQUENT_COUNT = 10;
 
 export async function getBillingPageData(params: {
   q: string;
@@ -136,7 +136,7 @@ export async function getBillingPageData(params: {
       supabase
         .from("billing_destinations")
         .select(
-          `id, customer_id, office_name, contact_id, address, closing_day, invoice_due_note, payment_note,
+          `id, customer_id, office_name, contact_name, address, closing_day, invoice_due_note, payment_note,
            uses_designated_invoice, delivery_note, note, status`,
         )
         .order("id")
@@ -187,7 +187,7 @@ export async function getBillingPageData(params: {
       const nameHit = c.name.includes(q) || (c.name_kana ?? "").includes(q);
       matched = [
         ...new Set(
-          [...dests.map((d) => d.office_name ?? ""), ...titles.map((t) => t.name), ...sites.map((s) => s.name)].filter(
+          [...dests.map((d) => d.office_name), ...titles.map((t) => t.name), ...sites.map((s) => s.name)].filter(
             (n) => n.includes(q),
           ),
         ),
@@ -208,6 +208,7 @@ export async function getBillingPageData(params: {
       nameKana: c.name_kana,
       titles: titles.length,
       unlinked,
+      workedSites: sites.filter((s) => span.has(s.id)).length,
       matched,
     });
   }
@@ -215,37 +216,33 @@ export async function getBillingPageData(params: {
     compareByKana({ name: a.name, name_kana: a.nameKana }, { name: b.name, name_kana: b.nameKana }),
   );
 
-  const openId = params.customerId ?? customers[0]?.customerId ?? null;
-  if (!openId) return { today, customers, detail: null };
+  // 並べ替えは安定なので、同じ数ならフリガナ順のまま
+  const frequent = q
+    ? []
+    : customers
+        .filter((c) => c.workedSites > 0)
+        .sort((a, b) => b.workedSites - a.workedSites)
+        .slice(0, FREQUENT_COUNT);
+
+  // 🔴 指定が無ければ何も開かない（12/29 西牧さん）。先頭の会社を開くと、選んだつもりの無い会社に登録してしまう
+  const openId = params.customerId;
+  if (!openId) return { today, customers, frequent, detail: null };
 
   // ── 開いている取引先の中身 ────────────────────────────
-  const [custOne, contactRes] = await Promise.all([
-    supabase
-      .from("customers")
-      .select("id, name, closing_day, invoice_due_note, payment_note, uses_designated_invoice")
-      .eq("id", openId)
-      .maybeSingle(),
-    supabase
-      .from("customer_contacts")
-      .select("id, name, department, site_id, tel, mobile")
-      .eq("customer_id", openId)
-      .order("name")
-      .limit(1000),
-  ]);
+  const custOne = await supabase
+    .from("customers")
+    .select("id, name, closing_day, invoice_due_note, payment_note, uses_designated_invoice, bill_to_address")
+    .eq("id", openId)
+    .maybeSingle();
   if (custOne.error) throw new Error(`取引先の取得に失敗しました: ${custOne.error.message}`);
-  if (contactRes.error) throw new Error(`担当者の取得に失敗しました: ${contactRes.error.message}`);
   // URL の ?c= が存在しない取引先を指していた
-  if (!custOne.data) return { today, customers, detail: null };
+  if (!custOne.data) return { today, customers, frequent, detail: null };
 
-  const contacts = contactRes.data ?? [];
-  const contactName = new Map(contacts.map((c) => [c.id as string, c.name as string]));
   const dests = destsBy.get(openId) ?? [];
   const titles = titlesBy.get(openId) ?? [];
   const sites = [...(sitesBy.get(openId) ?? [])].sort((a, b) => a.name.localeCompare(b.name, "ja"));
 
-  const destLabel = new Map(
-    dests.map((d) => [d.id, destinationLabel(d, d.contact_id ? (contactName.get(d.contact_id) ?? null) : null)]),
-  );
+  const destLabel = new Map(dests.map((d) => [d.id, d.office_name]));
   const titleById = new Map(titles.map((t) => [t.id, t]));
   const titleLabel = (t: TitleRaw) =>
     t.destination_id ? `${destLabel.get(t.destination_id) ?? ""} ＞ ${t.name}` : t.name;
@@ -301,14 +298,12 @@ export async function getBillingPageData(params: {
   const destinations: BillingDestinationView[] = dests
     .map((d) => ({
       ...d,
-      label: destLabel.get(d.id)!,
-      contactName: d.contact_id ? (contactName.get(d.contact_id) ?? null) : null,
       titles: titles
         .filter((t) => t.destination_id === d.id)
         .map(toTitle)
         .sort((a, b) => activeFirst(a, b) || byName(a, b)),
     }))
-    .sort((a, b) => activeFirst(a, b) || a.label.localeCompare(b.label, "ja"));
+    .sort((a, b) => activeFirst(a, b) || a.office_name.localeCompare(b.office_name, "ja"));
   const looseTitles = titles
     .filter((t) => !t.destination_id)
     .map(toTitle)
@@ -317,37 +312,15 @@ export async function getBillingPageData(params: {
   return {
     today,
     customers,
+    frequent,
     detail: {
       customer: custOne.data as BillingCustomerDetail["customer"],
       destinations,
       looseTitles,
       sites: pickable,
       unlinkedCount: sites.filter(isUnlinked).length,
-      contacts: contactOptions(contacts, new Map(siteRes.data.map((s) => [s.id, s.name]))),
     },
   };
-}
-
-/** 担当者の選択肢。部署と担当現場を添え、それでも同じ見た目なら電話番号で見分ける */
-function contactOptions(
-  rows: {
-    id: string;
-    name: string;
-    department: string | null;
-    site_id: string | null;
-    tel: string | null;
-    mobile: string | null;
-  }[],
-  siteName: Map<string, string>,
-): BillingCustomerDetail["contacts"] {
-  const withLabel = rows.map((c) => {
-    const extra = [c.department, c.site_id ? siteName.get(c.site_id) : null].filter(Boolean).join("・");
-    return { id: c.id, label: extra ? `${c.name}（${extra}）` : c.name, tel: c.mobile ?? c.tel };
-  });
-  return withLabel.map((c) => ({
-    id: c.id,
-    label: c.tel && withLabel.filter((x) => x.label === c.label).length > 1 ? `${c.label} ${c.tel}` : c.label,
-  }));
 }
 
 /** 現場マスタに出す「紐づいている工事件名」。count は紐づけの件数（取引先を変えると外れる数） */
@@ -375,20 +348,10 @@ export async function getSiteBilling(siteId: string): Promise<{ label: string | 
   if (destIds.length > 0) {
     const { data: dests, error: dError } = await supabase
       .from("billing_destinations")
-      .select("id, office_name, contact_id")
+      .select("id, office_name")
       .in("id", destIds);
     if (dError) throw new Error(`請求先の取得に失敗しました: ${dError.message}`);
-    const contactIds = (dests ?? []).flatMap((d) => (!d.office_name && d.contact_id ? [d.contact_id as string] : []));
-    const contactName = new Map<string, string>();
-    if (contactIds.length > 0) {
-      const { data: cs, error: cError } = await supabase
-        .from("customer_contacts")
-        .select("id, name")
-        .in("id", contactIds);
-      if (cError) throw new Error(`担当者の取得に失敗しました: ${cError.message}`);
-      for (const c of cs ?? []) contactName.set(c.id, c.name);
-    }
-    for (const d of dests ?? []) destName.set(d.id, d.office_name ?? contactName.get(d.contact_id) ?? "");
+    for (const d of dests ?? []) destName.set(d.id, d.office_name);
   }
   return {
     label: (titles ?? [])

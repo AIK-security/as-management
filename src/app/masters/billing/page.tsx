@@ -6,7 +6,12 @@
 import Link from "next/link";
 import { can, requirePermission } from "@/lib/auth";
 import { groupByKana } from "@/lib/board-format";
-import { getBillingPageData, type BillingCustomerDetail, type BillingDestinationView } from "@/lib/billing";
+import {
+  getBillingPageData,
+  type BillingCustomerDetail,
+  type BillingCustomerSummary,
+  type BillingDestinationView,
+} from "@/lib/billing";
 import { BillingDeleteButton, DestinationForm, TitleRow, WorkTitleForm } from "@/components/masters/BillingEdit";
 import { KanaGroup } from "@/components/masters/KanaGroup";
 import { FIELD } from "@/components/masters/FormBits";
@@ -53,45 +58,43 @@ export default async function BillingPage({
           <span>紐づいていない現場</span>
         </div>
         <ul className="min-h-0 flex-1 overflow-y-auto">
+          {/* 🔴 50音順だけだと、よく使う会社を毎回探すことになる（12/29 西牧さん）。下のあかさたなにも同じ会社が出る */}
+          {data.frequent.length > 0 && (
+            <KanaGroup
+              key={`frequent|${onlyUnlinked}`}
+              label="取引の多い取引先"
+              suffix=""
+              count={data.frequent.length}
+              initialOpen
+            >
+              {data.frequent.map((c) => (
+                <CustomerItem
+                  key={c.customerId}
+                  c={c}
+                  active={c.customerId === openId}
+                  to={href(q, c.customerId, onlyUnlinked)}
+                />
+              ))}
+            </KanaGroup>
+          )}
           {groups.map((g) => (
             <KanaGroup
               // 🔴 検索語・タブが変わったら作り直す（開閉を初期値に戻す）
               key={`${onlyUnlinked}|${q}|${g.label}`}
               label={g.label}
               count={g.items.length}
-              initialOpen={!!q || g.items.some((c) => c.customerId === openId)}
+              initialOpen={
+                !!q || g.items.some((c) => c.customerId === openId && !data.frequent.some((f) => f.customerId === openId))
+              }
             >
-              {g.items.map((c) => {
-                const active = c.customerId === openId;
-                return (
-                  <li key={c.customerId}>
-                    <Link
-                      href={href(q, c.customerId, onlyUnlinked)}
-                      className={[
-                        "block border-b border-l-2 border-b-slate-100 px-3 py-1.5 transition-all duration-150 ease-in-out",
-                        active ? "border-l-indigo-600 bg-indigo-50" : "border-l-transparent hover:bg-slate-50",
-                      ].join(" ")}
-                    >
-                      <div className="flex items-baseline gap-2 text-[13px]">
-                        <span
-                          className={`min-w-0 flex-1 truncate ${active ? "font-semibold text-indigo-700" : "text-slate-900"}`}
-                        >
-                          {c.name}
-                        </span>
-                        {c.titles > 0 && (
-                          <span className="shrink-0 text-[11px] font-medium text-slate-400">件名 {c.titles}</span>
-                        )}
-                        <span className="w-7 shrink-0 text-right font-semibold tabular-nums text-amber-700">
-                          {c.unlinked > 0 ? c.unlinked : ""}
-                        </span>
-                      </div>
-                      {c.matched.length > 0 && (
-                        <div className="truncate text-[11px] font-medium text-slate-500">{c.matched.join("、")}</div>
-                      )}
-                    </Link>
-                  </li>
-                );
-              })}
+              {g.items.map((c) => (
+                <CustomerItem
+                  key={c.customerId}
+                  c={c}
+                  active={c.customerId === openId}
+                  to={href(q, c.customerId, onlyUnlinked)}
+                />
+              ))}
             </KanaGroup>
           ))}
           {groups.length === 0 && (
@@ -138,19 +141,46 @@ function TabLink({ label, on, to }: { label: string; on: boolean; to: string }) 
   );
 }
 
+function CustomerItem({ c, active, to }: { c: BillingCustomerSummary; active: boolean; to: string }) {
+  return (
+    <li>
+      <Link
+        href={to}
+        className={[
+          "block border-b border-l-2 border-b-slate-100 px-3 py-1.5 transition-all duration-150 ease-in-out",
+          active ? "border-l-indigo-600 bg-indigo-50" : "border-l-transparent hover:bg-slate-50",
+        ].join(" ")}
+      >
+        <div className="flex items-baseline gap-2 text-[13px]">
+          <span className={`min-w-0 flex-1 truncate ${active ? "font-semibold text-indigo-700" : "text-slate-900"}`}>
+            {c.name}
+          </span>
+          {c.titles > 0 && <span className="shrink-0 text-[11px] font-medium text-slate-400">件名 {c.titles}</span>}
+          <span className="w-7 shrink-0 text-right font-semibold tabular-nums text-amber-700">
+            {c.unlinked > 0 ? c.unlinked : ""}
+          </span>
+        </div>
+        {c.matched.length > 0 && (
+          <div className="truncate text-[11px] font-medium text-slate-500">{c.matched.join("、")}</div>
+        )}
+      </Link>
+    </li>
+  );
+}
+
 type DestOption = { id: string; label: string };
 
 function CustomerDetail({ d, editable }: { d: BillingCustomerDetail; editable: boolean }) {
   const options: DestOption[] = d.destinations
     .filter((x) => x.status === "active")
-    .map((x) => ({ id: x.id, label: x.label }));
+    .map((x) => ({ id: x.id, label: x.office_name }));
 
   return (
     <div className="flex flex-col gap-3">
       <h1 className="text-[18px] font-semibold tracking-tight text-slate-900">{d.customer.name}</h1>
       {editable && (
         <div className="flex flex-col items-start gap-2">
-          <DestinationForm customer={d.customer} contacts={d.contacts} />
+          <DestinationForm customer={d.customer} sites={d.sites} />
           <WorkTitleForm customerId={d.customer.id} destinations={options} sites={d.sites} />
         </div>
       )}
@@ -206,17 +236,18 @@ function DestinationPanel({
 }) {
   const c = d.customer;
   // 停止中の請求先の工事件名を編集するとき、いまの請求先が選択肢から消えて別物に変わるのを防ぐ
-  const titleOptions = options.some((o) => o.id === dest.id) ? options : [...options, { id: dest.id, label: dest.label }];
+  const titleOptions = options.some((o) => o.id === dest.id) ? options : [...options, { id: dest.id, label: dest.office_name }];
   // 請求先に値があればそれ、無ければ取引先の値。どちらも無い項目は出さない
   const closing = dest.closing_day ?? c.closing_day;
   const designated = dest.uses_designated_invoice ?? c.uses_designated_invoice;
   const facts: [string, string | null][] = [
+    ["担当", dest.contact_name],
     ["締日", closing == null ? null : closing === 31 ? "末日" : `${closing}日`],
     ["必着", dest.invoice_due_note ?? c.invoice_due_note],
     ["支払", dest.payment_note ?? c.payment_note],
     ["指定請求書", designated ? "あり" : null],
     ["送り方", dest.delivery_note],
-    ["住所", dest.address],
+    ["住所", dest.address ?? c.bill_to_address],
     ["メモ", dest.note],
   ];
   const shown = facts.filter(([, v]) => v);
@@ -227,12 +258,12 @@ function DestinationPanel({
     >
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-auto text-[16px] font-semibold tracking-tight text-slate-900">
-          {dest.label}
+          {dest.office_name}
           {dest.status === "inactive" && <span className="ml-1.5 text-xs font-medium text-slate-500">停止中</span>}
         </h2>
         {editable && (
           <>
-            <DestinationForm customer={c} contacts={d.contacts} dest={dest} />
+            <DestinationForm customer={c} dest={dest} />
             <BillingDeleteButton kind="destination" id={dest.id} />
           </>
         )}

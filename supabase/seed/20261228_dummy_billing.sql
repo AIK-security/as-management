@@ -25,20 +25,13 @@ delete from public.billing_destinations where note = '見本';
 delete from public.customer_contacts    where note = '見本';
 delete from public.rate_assignments     where note = '見本';
 
--- ダミーの取引先10社それぞれに、担当者2人・請求先2つ・工事件名2つ
-with c as (
-  select id, row_number() over (order by id) as n
-    from public.customers
-   where id::text like '40000000-0000-4000-8000-%'
-), p as (
-  insert into public.customer_contacts (customer_id, name, department, note)
-  select c.id, v.name, v.dept, '見本'
-    from c cross join (values ('見本 一郎', '北工事部'), ('見本 花子', '南工事部')) v(name, dept)
-  returning id, customer_id, name
-), d as (
-  insert into public.billing_destinations (customer_id, office_name, contact_id, note)
-  select p.customer_id, case p.name when '見本 一郎' then '北作業所' else '南作業所' end, p.id, '見本'
-    from p
+-- ダミーの取引先10社それぞれに、請求先2つ（担当者の名前つき）・工事件名2つ
+with d as (
+  insert into public.billing_destinations (customer_id, office_name, contact_name, note)
+  select c.id, v.office, v.contact, '見本'
+    from public.customers c
+   cross join (values ('北作業所', '見本 一郎'), ('南作業所', '見本 花子')) v(office, contact)
+   where c.id::text like '40000000-0000-4000-8000-%'
   returning id, customer_id, office_name
 )
 insert into public.work_titles (customer_id, destination_id, name, note)
