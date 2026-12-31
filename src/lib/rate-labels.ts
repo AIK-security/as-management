@@ -40,7 +40,12 @@ export type RateCardItem = {
 
 export type RateCard = {
   id: string;
+  /** テンプレートの名前。専用の表（template_id あり）は「元の名前（個別）」を読み込み時に付ける */
   name: string;
+  /** null＝テンプレート。入っていれば、取引先・現場に付けた専用の写し（2026-12-31） */
+  template_id: string | null;
+  /** 専用の表の数字を、取引先の画面で直したか */
+  customized: boolean;
   terms: string | null;
   status: "active" | "inactive";
   items: RateCardItem[];
@@ -57,6 +62,28 @@ export function headlineOf(card: RateCard | undefined): number | null {
       i.unit === "person_day",
   );
   return it ? it.amount : null;
+}
+
+/** 1マスの名前（例：交通誘導員 日勤・平日 残業） */
+export function cellLabel(i: RateCardItem): string {
+  const job = i.job === "other" ? (i.label ?? "") : RATE_JOB_LABEL[i.job];
+  return `${job} ${RATE_SHIFT_LABEL[i.shift]}・${RATE_DAY_KIND_LABEL[i.day_kind]}${i.is_overtime ? " 残業" : ""}`;
+}
+
+/** 推移に出す「どこが・いくらから・いくらに」。before／after の null は、そのマスが無かった／無くなった */
+export type RateChange = { label: string; before: number | null; after: number | null };
+
+export function diffItems(before: RateCardItem[], after: RateCardItem[]): RateChange[] {
+  const key = (i: RateCardItem) => [i.job, i.label ?? "", i.shift, i.day_kind, i.is_overtime, i.unit].join("|");
+  const old = new Map(before.map((i) => [key(i), i]));
+  const changes: RateChange[] = [];
+  for (const i of after) {
+    const o = old.get(key(i));
+    old.delete(key(i));
+    if (o?.amount !== i.amount) changes.push({ label: cellLabel(i), before: o?.amount ?? null, after: i.amount });
+  }
+  for (const o of old.values()) changes.push({ label: cellLabel(o), before: o.amount, after: null });
+  return changes;
 }
 
 /** 移し替えのとき開始日が分からなかった割り当ての日付（12/11 決定・scripts/rates-import.py） */

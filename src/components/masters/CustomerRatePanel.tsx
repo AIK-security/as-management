@@ -1,6 +1,6 @@
 // 取引先の詳細に出す「単価」の枠（2026-12-25 柴山）。
 //
-// 🔴 ここは「今いくらか」と［単価を変える］だけ。料金表の全体・推移・別途加算・担当者は単価画面で見る
+// 🔴 ここは「今いくらか」と［テンプレートから付ける］だけ。料金表の全体・推移・別途加算・担当者は単価画面で見る
 //   （詳細画面を長くしない）。読み取りも保存も単価画面と同じものを使う＝二重に持たない。
 // 🔴 出すのは［単価を見る］の権限がある人だけ（呼ぶ側で出し分け。最後の砦は RLS）
 import Link from "next/link";
@@ -33,7 +33,7 @@ export function CustomerRatePanel({ customerId, data }: { customerId: string; da
             sites={d.siteOptions}
             cards={edit.cardOptions}
             today={data.today}
-            label={hasAny ? "単価を変える" : "単価を付ける"}
+            label={hasAny ? undefined : "単価を付ける"}
           />
         )}
         {/* 見るだけの人は、単価の無い取引先を単価画面で開けない（一覧の先頭が開いてしまう） */}
@@ -42,7 +42,7 @@ export function CustomerRatePanel({ customerId, data }: { customerId: string; da
             href={`/masters/rates?c=${customerId}`}
             className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[12px] font-medium text-slate-600 transition-all duration-150 ease-in-out hover:bg-slate-100"
           >
-            単価画面で詳しく見る
+            {edit && hasAny ? "単価画面で見る・編集する" : "単価画面で詳しく見る"}
           </Link>
         )}
       </div>

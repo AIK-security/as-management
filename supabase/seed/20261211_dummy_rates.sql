@@ -9,7 +9,8 @@
 -- 何度流しても同じ結果になるよう、先にダミーの表を消してから入れる。
 -- =============================================================
 
-delete from public.rate_assignments where rate_card_id in (select id from public.rate_cards where name like 'ダミー%');
+-- 付けた単価はテンプレートの写しなので、写しの元（template_id）で探す（2026-12-31）
+delete from public.rate_assignments where rate_card_id in (select c.id from public.rate_cards c join public.rate_cards t on t.id = c.template_id where t.name like 'ダミー%');
 delete from public.extra_charges     where name like 'ダミー%';
 delete from public.customer_contacts where name like 'ダミー%';
 delete from public.rate_cards        where name like 'ダミー%';
@@ -100,7 +101,7 @@ select cust.id, card.id, v.from_date::date, v.note
 update public.rate_assignments
    set rate_card_id = (select id from public.rate_cards where name = 'ダミー 特別')
  where effective_from = '2024-04-01'
-   and rate_card_id = (select id from public.rate_cards where name = 'ダミー 標準 19');
+   and rate_card_id in (select c.id from public.rate_cards c join public.rate_cards t on t.id = c.template_id where t.name = 'ダミー 標準 19');
 
 -- 1社目の現場を1件だけ例外にする（その取引先の現場があれば）
 insert into public.rate_assignments (customer_id, site_id, rate_card_id, effective_from, note)
@@ -126,4 +127,4 @@ values ((select id from public.customers order by name limit 1),
 -- 確認：4 表・割り当て 5 以上
 select (select count(*) from public.rate_cards where name like 'ダミー%') as cards,
        (select count(*) from public.rate_assignments
-         where rate_card_id in (select id from public.rate_cards where name like 'ダミー%')) as assignments;
+         where rate_card_id in (select c.id from public.rate_cards c join public.rate_cards t on t.id = c.template_id where t.name like 'ダミー%')) as assignments;

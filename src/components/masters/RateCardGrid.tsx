@@ -50,7 +50,14 @@ function segmentsOf(items: RateCardItem[]): Segment[] {
   return GRID_DAYS.map((d) => ({ key: d, span: 1, item: by(d) }));
 }
 
-export function RateCardGrid({ card }: { card: RateCard }) {
+export function RateCardGrid({
+  card,
+  renderAmount = (i) => yen(i.amount),
+}: {
+  card: RateCard;
+  /** 金額の出し方。取引先の［編集］では入力欄に差し替える */
+  renderAmount?: (item: RateCardItem) => React.ReactNode;
+}) {
   const cellItems = (job: RateJob, overtime: boolean, shift: RateShift) =>
     card.items.filter((i) => inGrid(i) && i.job === job && i.is_overtime === overtime && i.shift === shift);
   const rows = GRID_ROWS.filter((r) => GRID_SHIFTS.some((s) => cellItems(r.job, r.overtime, s).length > 0));
@@ -102,7 +109,7 @@ export function RateCardGrid({ card }: { card: RateCard }) {
                           seg.span > 1 ? "text-center" : "text-right"
                         } ${seg.item ? "font-semibold text-slate-900" : "text-slate-300"}`}
                       >
-                        {seg.item ? yen(seg.item.amount) : "—"}
+                        {seg.item ? renderAmount(seg.item) : "—"}
                         {seg.item?.unit === "hour" && (
                           <span className="ml-0.5 font-sans text-[11px] font-medium text-slate-500">/時</span>
                         )}
@@ -132,7 +139,7 @@ export function RateCardGrid({ card }: { card: RateCard }) {
                   <td className="px-3 py-1.5 text-slate-600">{RATE_SHIFT_LABEL[i.shift]}</td>
                   <td className="px-3 py-1.5 text-slate-600">{RATE_DAY_KIND_LABEL[i.day_kind]}</td>
                   <td className="px-3 py-1.5 text-right font-mono font-semibold tabular-nums text-slate-900">
-                    {yen(i.amount)}
+                    {renderAmount(i)}
                     <span className="ml-1 text-xs font-medium text-slate-500">円/{RATE_UNIT_LABEL[i.unit]}</span>
                   </td>
                 </tr>

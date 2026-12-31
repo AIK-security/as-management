@@ -1,7 +1,7 @@
 // 取引先単価の書き換え部品（2026-12-16）。事務・管理者にだけ出す。
 //
 // 🔴 出し分けは見た目の整理。守りは Server Action の requireRole と RLS（can_edit_rates）。
-// 🔴 window.confirm は使わない（2026-09-04 決定）。外すときはその場で確認帯に変わる。
+// 🔴 window.confirm は使わない（2026-09-04 決定）。消すときはその場で確認帯に変わる。
 "use client";
 
 import { useState } from "react";
@@ -15,14 +15,14 @@ const BTN =
 const PRIMARY =
   "h-9 rounded-md bg-indigo-600 px-4 text-sm font-semibold text-white transition-all duration-150 ease-in-out hover:bg-indigo-700 disabled:opacity-50";
 
-/** ［単価を変える］─ 表と「○月○日稼働分から」を選んで付ける。推移に1行増える */
+/** ［テンプレートから付ける］─ テンプレートと「○月○日稼働分から」を選んで付ける。推移に1行増える */
 export function RateAssignForm({
   customerId,
   sites,
   cards,
   today,
   defaultSiteId = "",
-  label = "単価を変える",
+  label = "テンプレートから付ける",
 }: {
   customerId: string;
   sites: { id: string; name: string }[];
@@ -82,7 +82,7 @@ export function RateAssignForm({
             ))}
           </select>
         </Field>
-        <Field label="単価表" hint="（）は日勤・平日の交通誘導">
+        <Field label="テンプレート" hint="（）は日勤・平日の交通誘導">
           <select required value={cardId} onChange={(e) => setCardId(e.target.value)} className={FIELD}>
             <option value="">選んでください</option>
             {cards.map((c) => (
@@ -101,7 +101,7 @@ export function RateAssignForm({
         <input value={note} onChange={(e) => setNote(e.target.value)} className={FIELD} />
       </Field>
       <p className="text-[11px] font-medium leading-snug text-slate-500">
-        今までの単価は推移に残り、この日から新しい表に切り替わります。合う表が無いときは「単価表の一覧」で作ってから選んでください。
+        今までの単価は推移に残り、この日から切り替わります。付けたあとは、［編集］でこの取引先だけの数字に直せます。
       </p>
       <div className="flex justify-end gap-2">
         <button
@@ -122,7 +122,7 @@ export function RateAssignForm({
   );
 }
 
-/** 推移の1行を外す（間違って付けたとき用） */
+/** 推移の1行を消す（間違って付けたとき用） */
 export function RateAssignmentDeleteButton({ id }: { id: string }) {
   const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState(false);
@@ -136,7 +136,7 @@ export function RateAssignmentDeleteButton({ id }: { id: string }) {
         onClick={() => setAsking(true)}
         className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] font-medium text-slate-500 transition-all duration-150 ease-in-out hover:bg-slate-100 hover:text-slate-800"
       >
-        外す
+        消す
       </button>
     );
   }
@@ -153,7 +153,7 @@ export function RateAssignmentDeleteButton({ id }: { id: string }) {
         }}
         className="rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-medium text-white transition-all duration-150 ease-in-out hover:bg-rose-700 disabled:opacity-50"
       >
-        {pending ? "…" : "外す"}
+        {pending ? "…" : "消す"}
       </button>
       <button
         type="button"

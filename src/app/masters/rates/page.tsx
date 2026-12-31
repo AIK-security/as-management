@@ -13,7 +13,10 @@ import { can, requirePermission } from "@/lib/auth";
 import { formatBoardDate, groupByKana } from "@/lib/board-format";
 import {
   getRatesPageData,
+  knownStart,
   type RateAssignmentView,
+  type RateCard,
+  type RateChange,
   type RateCustomerDetail,
   type RateCardOption,
   type RateCustomerSummary,
@@ -22,6 +25,7 @@ import {
 } from "@/lib/rates";
 import { RateCardGrid, yen } from "@/components/masters/RateCardGrid";
 import { RateAssignForm, RateAssignmentDeleteButton, RateExemptionControl } from "@/components/masters/RateEditBits";
+import { RateEditButton } from "@/components/masters/RateEditDialog";
 import { KanaGroup } from "@/components/masters/KanaGroup";
 import { BillingInfo, ContactsTable, ExtraChargesTable } from "@/components/masters/RateExtrasEdit";
 
@@ -125,7 +129,7 @@ export default async function RatesPage({
               {view === "worked" && "単価がまだ1件も無い取引先のうち、配置があるものと、新しく登録したもの。"}
               {view === "all" && "単価がまだ1件も無い取引先（配置の無い取引先も含む）。"}
               {view === "exempt" && "単価不要にした取引先。開いて［解除］で一覧に戻せます。"}
-              {view !== "exempt" && "押すと右に開き、［単価を変える］で付けられます。"}
+              {view !== "exempt" && "押すと右に開き、［単価を付ける］で付けられます。"}
             </p>
             <div className="mt-1 flex flex-col items-start gap-0.5">
               {view !== "worked" && <ViewLink to={href(q, openId ?? undefined, "none", "worked")} label="元の一覧に戻る" />}
@@ -362,7 +366,27 @@ function CustomerDetail({ d, edit }: { d: RateCustomerDetail; edit: EditCtx }) {
         meta="取引先全体"
         action={
           edit && (
-            <RateAssignForm customerId={c.id} sites={d.siteOptions} cards={edit.cards} today={edit.today} />
+            <div className="flex flex-wrap items-start justify-end gap-2">
+              <RateAssignForm
+                customerId={c.id}
+                sites={d.siteOptions}
+                cards={edit.cards}
+                today={edit.today}
+                label={d.history.length > 0 || d.sites.length > 0 ? undefined : "単価を付ける"}
+              />
+              {current && (
+                <RateEditButton
+                  place="取引先全体"
+                  assignmentId={current.id}
+                  card={d.cards[current.cardId]}
+                  rowFrom={current.effectiveFrom}
+                  rowNote={current.note}
+                  today={edit.today}
+                  keepByDefault
+                  dates={d.history.map((h) => h.effectiveFrom)}
+                />
+              )}
+            </div>
           )
         }
       >
@@ -414,18 +438,29 @@ function CustomerDetail({ d, edit }: { d: RateCustomerDetail; edit: EditCtx }) {
                   <div className="border-t border-slate-100 p-2">
                     {cur ? <CurrentCard d={d} h={cur} /> : null}
                     {edit && (
-                      <div className="mt-2">
+                      <div className="mt-2 flex flex-wrap items-start gap-2">
+                        {cur && (
+                          <RateEditButton
+                            place={`現場：${s.siteName}`}
+                            assignmentId={cur.id}
+                            card={d.cards[cur.cardId]}
+                            rowFrom={cur.effectiveFrom}
+                            rowNote={cur.note}
+                            today={edit.today}
+                            keepByDefault
+                            dates={s.history.map((h) => h.effectiveFrom)}
+                          />
+                        )}
                         <RateAssignForm
                           customerId={c.id}
                           sites={d.siteOptions}
                           cards={edit.cards}
                           today={edit.today}
                           defaultSiteId={s.siteId}
-                          label="この現場の単価を変える"
                         />
                       </div>
                     )}
-                    <History rows={s.history} editable={!!edit} />
+                    <History rows={s.history} cards={d.cards} place={`現場：${s.siteName}`} edit={edit} />
                   </div>
                 </details>
               );
@@ -437,7 +472,7 @@ function CustomerDetail({ d, edit }: { d: RateCustomerDetail; edit: EditCtx }) {
       {/* ③ 推移（取引先全体） */}
       {d.history.length > 0 && (
         <Panel title="単価の推移" meta="取引先全体・新しい順">
-          <History rows={d.history} editable={!!edit} />
+          <History rows={d.history} cards={d.cards} place="取引先全体" edit={edit} />
         </Panel>
       )}
 
@@ -470,23 +505,61 @@ function CustomerDetail({ d, edit }: { d: RateCustomerDetail; edit: EditCtx }) {
   );
 }
 
-function History({ rows, editable = false }: { rows: RateAssignmentView[]; editable?: boolean }) {
+/** 推移の「変更内容」。多いときは3つまで出し、残りは畳む */
+function Changes({ h }: { h: RateAssignmentView }) {
+  const line = (c: RateChange) => (
+    <li key={c.label}>
+      {c.label}{" "}
+      <span className="font-mono tabular-nums">
+        {c.before === null ? "なし" : yen(c.before)} → {c.after === null ? "なし" : yen(c.after)}
+      </span>
+    </li>
+  );
+  const changes = h.changes ?? [];
+  return (
+    <>
+      {!h.customized && <p className="text-slate-900">「{h.cardName}」を設定</p>}
+      {h.changes === null && h.customized && <p className="text-slate-500">いちばん古い単価</p>}
+      {h.changes?.length === 0 && <p className="text-slate-500">金額の変更なし</p>}
+      <ul className="text-slate-700">{changes.slice(0, 3).map(line)}</ul>
+      {changes.length > 3 && (
+        <details>
+          <summary className="cursor-pointer text-[12px] text-indigo-700 hover:underline">ほか {changes.length - 3} か所</summary>
+          <ul className="text-slate-700">{changes.slice(3).map(line)}</ul>
+        </details>
+      )}
+    </>
+  );
+}
+
+function History({
+  rows,
+  cards,
+  place,
+  edit,
+}: {
+  rows: RateAssignmentView[];
+  cards: Record<string, RateCard>;
+  place: string;
+  edit: EditCtx;
+}) {
   return (
     <div className={`mt-2 ${TABLE_BOX}`}><table className={TABLE}>
       <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
         <tr>
           <th className="px-3 py-1.5 text-left">稼働日から</th>
-          <th className="px-3 py-1.5 text-left">単価表</th>
+          <th className="px-3 py-1.5 text-left">変更内容</th>
           <th className="px-3 py-1.5 text-right">日勤・平日</th>
           <th className="px-3 py-1.5 text-left">メモ</th>
-          {editable && <th className="w-16 px-3 py-1.5" />}
+          <th className="px-3 py-1.5 text-left">保存した日時・人</th>
+          {edit && <th className="w-24 px-3 py-1.5" />}
         </tr>
       </thead>
       <tbody>
         {rows.map((h) => (
-          <tr key={h.id} className="border-b border-slate-100 last:border-b-0">
+          <tr key={h.id} className="border-b border-slate-100 align-top last:border-b-0">
             <td className="whitespace-nowrap px-3 py-1.5 text-slate-700">
-              {dateLabel(h.effectiveFrom)}
+              {knownStart(h.effectiveFrom) ? dateLabel(h.effectiveFrom) : "開始日不明"}
               {h.current && (
                 <span className="ml-1.5 rounded bg-indigo-50 px-1 text-[11px] font-semibold text-indigo-700">今</span>
               )}
@@ -494,14 +567,35 @@ function History({ rows, editable = false }: { rows: RateAssignmentView[]; edita
                 <span className="ml-1.5 rounded bg-amber-50 px-1 text-[11px] font-semibold text-amber-700">予定</span>
               )}
             </td>
-            <td className="px-3 py-1.5 text-slate-900">{h.cardName}</td>
+            <td className="px-3 py-1.5">
+              <Changes h={h} />
+            </td>
             <td className="px-3 py-1.5 text-right font-mono font-semibold tabular-nums text-slate-900">
               {h.headline != null ? yen(h.headline) : "—"}
             </td>
             <td className="px-3 py-1.5 text-slate-600">{h.note}</td>
-            {editable && (
-              <td className="px-3 py-1.5 text-right">
-                <RateAssignmentDeleteButton id={h.id} />
+            <td className="whitespace-nowrap px-3 py-1.5 text-[12px] text-slate-500">
+              {savedAt(h.changedAt)}
+              {h.changedBy && <span className="ml-1.5 text-slate-700">{h.changedBy}</span>}
+            </td>
+            {edit && (
+              <td className="whitespace-nowrap px-3 py-1.5 text-right">
+                <span className="inline-flex gap-1">
+                  {cards[h.cardId] && (
+                    <RateEditButton
+                      small
+                      place={place}
+                      assignmentId={h.id}
+                      card={cards[h.cardId]}
+                      rowFrom={h.effectiveFrom}
+                      rowNote={h.note}
+                      today={edit.today}
+                      keepByDefault={false}
+                      dates={rows.map((r) => r.effectiveFrom)}
+                    />
+                  )}
+                  <RateAssignmentDeleteButton id={h.id} />
+                </span>
               </td>
             )}
           </tr>
@@ -509,4 +603,16 @@ function History({ rows, editable = false }: { rows: RateAssignmentView[]; edita
       </tbody>
     </table></div>
   );
+}
+
+/** 2026/12/31 14:20（日本時間） */
+function savedAt(iso: string): string {
+  return new Date(iso).toLocaleString("ja-JP", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }

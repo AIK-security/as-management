@@ -14,10 +14,11 @@ import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/fetch-all";
 import { compareByKana, todayInJst } from "@/lib/board-format";
 import { isNewCustomer } from "@/lib/new-customer";
-import { activeCardUsers, type RateUsageRow } from "@/lib/rate-usage";
+import { activeCardUsers } from "@/lib/rate-usage";
+import { loadRateUsage } from "@/lib/rate-usage-load";
 
 export * from "@/lib/rate-labels";
-import { headlineOf, type RateCard, type RateCardItem } from "@/lib/rate-labels";
+import { diffItems, headlineOf, type RateCard, type RateCardItem, type RateChange } from "@/lib/rate-labels";
 
 type AssignmentRaw = {
   id: string;
@@ -26,6 +27,8 @@ type AssignmentRaw = {
   rate_card_id: string;
   effective_from: string;
   note: string | null;
+  changed_at: string;
+  changed_by_name: string | null;
   customer: { name: string; name_kana: string | null } | null;
   site: { name: string; short_name: string | null; status: string } | null;
 };
@@ -43,6 +46,13 @@ export type RateAssignmentView = {
   current: boolean;
   /** まだ始まっていない（effective_from が未来） */
   upcoming: boolean;
+  /** 1つ前の単価との違い。いちばん古い行は null（比べる相手が無い） */
+  changes: RateChange[] | null;
+  /** 数字を取引先の画面で直したか（false＝テンプレートのまま） */
+  customized: boolean;
+  /** 最後に保存した日時と人。人は 2026-12-31 より前の行には無い */
+  changedAt: string;
+  changedBy: string | null;
 };
 
 /** 左の一覧の1行 */
@@ -112,7 +122,7 @@ export type RateCustomerDetail = {
   cards: Record<string, RateCard>;
   /** 現場名の対応（別途加算・担当者に現場が付いているとき） */
   siteNames: Record<string, string>;
-  /** ［単価を変える］で選べる現場（この取引先の使用中の現場）。書き換えられる人にだけ入る */
+  /** ［テンプレートから付ける］で選べる現場（この取引先の使用中の現場）。書き換えられる人にだけ入る */
   siteOptions: { id: string; name: string }[];
 };
 
@@ -133,7 +143,7 @@ export type UnratedCustomer = {
  */
 export type UnratedView = "worked" | "all" | "exempt";
 
-/** ［単価を変える］で選べる単価表（アーカイブしていないもの） */
+/** ［テンプレートから付ける］で選べる単価表（アーカイブしていないもの） */
 export type RateCardOption = { id: string; name: string; headline: number | null };
 
 export type RatesPageData = {
@@ -166,8 +176,9 @@ export type RatesPageData = {
 function toHistory(rows: AssignmentRaw[], cards: Map<string, RateCard>, today: string): RateAssignmentView[] {
   const sorted = [...rows].sort((a, b) => b.effective_from.localeCompare(a.effective_from));
   const currentId = sorted.find((r) => r.effective_from <= today)?.id;
-  return sorted.map((r) => {
+  return sorted.map((r, i) => {
     const card = cards.get(r.rate_card_id);
+    const older = sorted[i + 1] ? cards.get(sorted[i + 1].rate_card_id) : undefined;
     return {
       id: r.id,
       effectiveFrom: r.effective_from,
@@ -177,9 +188,17 @@ function toHistory(rows: AssignmentRaw[], cards: Map<string, RateCard>, today: s
       note: r.note,
       current: r.id === currentId,
       upcoming: r.effective_from > today,
+      changes: older && card ? diffItems(older.items, card.items) : null,
+      customized: card?.customized ?? false,
+      changedAt: r.changed_at,
+      changedBy: r.changed_by_name,
     };
   });
 }
+
+/** DB の rate_cards そのまま（専用の写しは name が空） */
+type CardRaw = Omit<RateCard, "items" | "name"> & { name: string | null };
+const CARD_COLUMNS = "id, name, terms, status, template_id, customized";
 
 /** 割り当ての全件と、中身の入った単価表（一覧・印刷で共用） */
 async function loadAssignments(supabase: Awaited<ReturnType<typeof createClient>>) {
@@ -189,16 +208,14 @@ async function loadAssignments(supabase: Awaited<ReturnType<typeof createClient>
       supabase
         .from("rate_assignments")
         .select(
-          `id, customer_id, site_id, rate_card_id, effective_from, note,
+          `id, customer_id, site_id, rate_card_id, effective_from, note, changed_at, changed_by_name,
            customer:customers ( name, name_kana ),
            site:sites ( name, short_name, status )`,
         )
         .order("id")
         .range(from, to),
     ),
-    fetchAll<Omit<RateCard, "items">>((from, to) =>
-      supabase.from("rate_cards").select("id, name, terms, status").order("id").range(from, to),
-    ),
+    fetchAll<CardRaw>((from, to) => supabase.from("rate_cards").select(CARD_COLUMNS).order("id").range(from, to)),
     fetchAll<RateCardItem>((from, to) =>
       supabase
         .from("rate_card_items")
@@ -214,8 +231,13 @@ async function loadAssignments(supabase: Awaited<ReturnType<typeof createClient>
   // 多対一の埋め込みなので実際は1件のオブジェクト
   const assignments = assignRes.data as unknown as AssignmentRaw[];
 
+  // 専用の写しは名前を持たない。元のテンプレートの名前を出す（名前を変えれば全部に効く）
+  const templateNames = new Map(cardRes.data.filter((c) => !c.template_id).map((c) => [c.id, c.name ?? ""]));
   const cards = new Map<string, RateCard>();
-  for (const c of cardRes.data) cards.set(c.id, { ...c, items: [] });
+  for (const c of cardRes.data) {
+    const name = c.template_id ? (templateNames.get(c.template_id) ?? "") : (c.name ?? "");
+    cards.set(c.id, { ...c, name: c.customized ? `${name}（個別）` : name, items: [] });
+  }
   for (const it of itemRes.data) cards.get(it.rate_card_id)?.items.push(it);
   for (const c of cards.values()) c.items.sort((a, b) => a.sort - b.sort);
 
@@ -325,7 +347,7 @@ export async function getRatesPageData(params: {
     const unrated = view === "all" ? notExempt : view === "exempt" ? exempted : worked;
     edit = {
       cardOptions: [...cards.values()]
-        .filter((c) => c.status === "active")
+        .filter((c) => c.status === "active" && !c.template_id)
         .map((c) => ({ id: c.id, name: c.name, headline: headlineOf(c) }))
         .sort((a, b) => a.name.localeCompare(b.name, "ja")),
       unrated,
@@ -451,12 +473,12 @@ export type RateCardListRow = {
   customerCount: number;
 };
 
-/** 単価表の一覧（/masters/rates/cards） */
+/** 単価表（テンプレート）の一覧（/masters/rates/cards）。取引先に付けた専用の写しは出さない */
 export async function getRateCardList(): Promise<RateCardListRow[]> {
   const supabase = await createClient();
-  const [cardRes, itemRes, assignRes] = await Promise.all([
+  const [cardRes, itemRes, usageRes] = await Promise.all([
     fetchAll<Omit<RateCard, "items">>((from, to) =>
-      supabase.from("rate_cards").select("id, name, terms, status").order("id").range(from, to),
+      supabase.from("rate_cards").select(CARD_COLUMNS).is("template_id", null).order("id").range(from, to),
     ),
     fetchAll<RateCardItem>((from, to) =>
       supabase
@@ -465,18 +487,12 @@ export async function getRateCardList(): Promise<RateCardListRow[]> {
         .order("id")
         .range(from, to),
     ),
-    fetchAll<RateUsageRow>((from, to) =>
-      supabase
-        .from("rate_assignments")
-        .select("rate_card_id, customer_id, site_id, effective_from")
-        .order("id")
-        .range(from, to),
-    ),
+    loadRateUsage(supabase),
   ]);
-  for (const r of [cardRes, itemRes, assignRes]) {
+  for (const r of [cardRes, itemRes, usageRes]) {
     if (r.error) throw new Error(`単価表の取得に失敗しました: ${r.error.message}`);
   }
-  const users = activeCardUsers(assignRes.data, todayInJst());
+  const users = activeCardUsers(usageRes.data, todayInJst());
   return cardRes.data
     .map((c) => {
       const items = itemRes.data.filter((i) => i.rate_card_id === c.id);
@@ -492,25 +508,25 @@ export async function getRateCardList(): Promise<RateCardListRow[]> {
     .sort((a, b) => a.name.localeCompare(b.name, "ja"));
 }
 
-/** 単価表1枚（編集画面）。customerCount は過去に使った取引先も含む（数字を直すと過去の単価も変わるため） */
-export async function getRateCard(id: string): Promise<{ card: RateCard; customerCount: number } | null> {
+/** テンプレート1枚（編集画面）。sameCount＝付けたときの数字のままの取引先の数（過去・予定の行も含む） */
+export async function getRateCard(id: string): Promise<{ card: RateCard; sameCount: number } | null> {
   const supabase = await createClient();
-  const [cardRes, itemRes, assignRes] = await Promise.all([
-    supabase.from("rate_cards").select("id, name, terms, status").eq("id", id).maybeSingle(),
+  const [cardRes, itemRes, countRes] = await Promise.all([
+    supabase.from("rate_cards").select(CARD_COLUMNS).eq("id", id).is("template_id", null).maybeSingle(),
     supabase
       .from("rate_card_items")
       .select("id, rate_card_id, job, label, shift, day_kind, is_overtime, unit, amount, sort")
       .eq("rate_card_id", id)
       .order("sort"),
-    supabase.from("rate_assignments").select("customer_id").eq("rate_card_id", id).limit(1000),
+    supabase.rpc("rate_template_same_count", { p_id: id }),
   ]);
   if (cardRes.error) throw new Error(`単価表の取得に失敗しました: ${cardRes.error.message}`);
   if (itemRes.error) throw new Error(`単価表の取得に失敗しました: ${itemRes.error.message}`);
-  if (assignRes.error) throw new Error(`単価表の取得に失敗しました: ${assignRes.error.message}`);
+  if (countRes.error) throw new Error(`単価表の取得に失敗しました: ${countRes.error.message}`);
   if (!cardRes.data) return null;
   return {
     card: { ...(cardRes.data as Omit<RateCard, "items">), items: (itemRes.data ?? []) as RateCardItem[] },
-    customerCount: new Set((assignRes.data ?? []).map((a) => a.customer_id)).size,
+    sameCount: (countRes.data as number | null) ?? 0,
   };
 }
 
